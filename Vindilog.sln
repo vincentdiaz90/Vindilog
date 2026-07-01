@@ -1,0 +1,52 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.14.36408.4
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Vindilog.Plugins", "Vindilog\Vindilog.Plugins.csproj", "{F8842F52-BBBF-42C4-97AE-047B8BBA8764}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Webressources", "Webressources", "{02EA681E-C7D8-13C7-8484-4AC65E1B71E8}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "HTML", "HTML", "{3BDCFDB2-0F09-49DF-BB92-C9E9830EA93A}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "CSS", "CSS", "{98AC53F8-9206-4D02-93AF-8CB88E376FBC}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "JS", "JS", "{ABB1AF23-B6EA-4B9C-9BDD-9CFD3B80B9F4}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Form", "Form", "{45140B73-5459-430E-95A7-185FBC7F19BD}"
+	ProjectSection(SolutionItems) = preProject
+		webressources\js\form\CompteForm.js = webressources\js\form\CompteForm.js
+		webressources\js\form\ListePrixForm.js = webressources\js\form\ListePrixForm.js
+		webressources\js\form\OpportuniteForm.js = webressources\js\form\OpportuniteForm.js
+		webressources\js\form\ProduitOpportuniteForm.js = webressources\js\form\ProduitOpportuniteForm.js
+		webressources\js\form\RelationCompteContactForm.js = webressources\js\form\RelationCompteContactForm.js
+		webressources\js\form\RelationCompteForm.js = webressources\js\form\RelationCompteForm.js
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Ribbon", "Ribbon", "{0C8FA823-5DA8-4B0A-9F8F-2F93A54932ED}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{F8842F52-BBBF-42C4-97AE-047B8BBA8764}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F8842F52-BBBF-42C4-97AE-047B8BBA8764}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F8842F52-BBBF-42C4-97AE-047B8BBA8764}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F8842F52-BBBF-42C4-97AE-047B8BBA8764}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{3BDCFDB2-0F09-49DF-BB92-C9E9830EA93A} = {02EA681E-C7D8-13C7-8484-4AC65E1B71E8}
+		{98AC53F8-9206-4D02-93AF-8CB88E376FBC} = {02EA681E-C7D8-13C7-8484-4AC65E1B71E8}
+		{ABB1AF23-B6EA-4B9C-9BDD-9CFD3B80B9F4} = {02EA681E-C7D8-13C7-8484-4AC65E1B71E8}
+		{45140B73-5459-430E-95A7-185FBC7F19BD} = {ABB1AF23-B6EA-4B9C-9BDD-9CFD3B80B9F4}
+		{0C8FA823-5DA8-4B0A-9F8F-2F93A54932ED} = {ABB1AF23-B6EA-4B9C-9BDD-9CFD3B80B9F4}
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {70328850-BEC0-4575-85E0-3D694375A968}
+	EndGlobalSection
+EndGlobal
