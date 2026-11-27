@@ -95,7 +95,17 @@
     <Reference Include="System.Xml" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="API custom\CalculerRentabilite.cs" />
     <Compile Include="BasePlugin.cs" />
+    <Compile Include="Common\Calcul\CalculerTotauxParent.cs" />
+    <Compile Include="Common\Calcul\CalculLigne.cs" />
+    <Compile Include="Common\Calcul\CalculRemise.cs" />
+    <Compile Include="Common\InitialisationProduit.cs" />
+    <Compile Include="Devis.cs" />
+    <Compile Include="ProduitsAvenant.cs" />
+    <Compile Include="ProduitsContrat.cs" />
+    <Compile Include="ProduitsDevis.cs" />
+    <Compile Include="ProduitsFacture.cs" />
     <Compile Include="ProduitsOpportunite.cs" />
     <Compile Include="RelationCompteContact.cs" />
     <Compile Include="RelationCompte.cs" />
@@ -114,5 +124,6 @@
     <None Include="packages.config" />
     <None Include="VindilogKey.snk" />
   </ItemGroup>
+  <ItemGroup />
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

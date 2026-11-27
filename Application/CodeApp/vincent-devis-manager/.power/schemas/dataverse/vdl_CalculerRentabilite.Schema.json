@@ -1,0 +1,44 @@
+{
+  "name": "vdl_CalculerRentabilite",
+  "title": "vdl_CalculerRentabilite",
+  "type": "Microsoft.PowerApps/dataverseOperation",
+  "properties": {
+    "displayName": "vdl_CalculerRentabilite",
+    "swagger": {
+      "swagger": "2.0",
+      "info": {
+        "title": "vdl_CalculerRentabilite",
+        "version": "1.0"
+      },
+      "basePath": "/api/data/v9.2",
+      "paths": {
+        "/vdl_CalculerRentabilite": {
+          "post": {
+            "operationId": "vdl_CalculerRentabilite",
+            "parameters": [
+              {
+                "name": "DevisId",
+                "in": "body",
+                "required": true,
+                "type": "string",
+                "format": "guid",
+                "x-ms-dataverse-type": "UniqueidentifierType",
+                "x-ms-csdl-type": "Edm.Guid"
+              }
+            ],
+            "responses": {
+              "200": {
+                "description": "Success",
+                "schema": {
+                  "type": "object",
+                  "x-ms-dataverse-type": "LookupType",
+                  "x-ms-csdl-type": "mscrm.vdl_CalculerRentabiliteResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

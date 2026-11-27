@@ -1,229 +1,402 @@
-﻿using Microsoft.Xrm.Sdk;
-using Microsoft.Xrm.Sdk.Messages;
-using Microsoft.Xrm.Sdk.Metadata;
+﻿using System;
+using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Query;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text.RegularExpressions;
 
 namespace Vindilog.Plugins
 {
     public static class Commun
     {
-        /// <summary>
-        /// Calcul le montant total pour les produits de x.
-        /// Ajoute la famille de produit sur le produit de x
-        /// </summary>
-        public static void CalculLigne(IOrganizationService _organizationService, Entity _entite, Entity _entiteParent)
+        public static Entity GetTarget(IPluginExecutionContext context)
         {
-            EntityReference taxeRef = _entite.GetAttributeValue<EntityReference>("vdl_codetaxeid");
+            if (!context.InputParameters.Contains("Target"))
+                return null;
 
-            Decimal montantTaxe = taxeRef == null ? 0 : _organizationService.Retrieve(taxeRef.LogicalName, taxeRef.Id, new ColumnSet("vdl_montantpourcentage")).GetAttributeValue<Decimal>("vdl_montantpourcentage");
-
-            //Regarde si le client est taxable
-            EntityReference client = _entiteParent.GetAttributeValue<EntityReference>("vdl_clientid");
-            Entity Client = _organizationService.Retrieve(client.LogicalName, client.Id, new ColumnSet("vdl_istaxable"));
-
-            if (!Client.GetAttributeValue<Boolean>("vdl_istaxable"))
-            {
-                montantTaxe = 0;
-            }
-
-            Boolean remiseMontant = _entite.GetAttributeValue<Boolean>("vdl_isremise");
-
-            Money prixUnitaire = _entite.GetAttributeValue<Money>("vdl_prixunitaire");
-            Decimal prixUnitaireVal = prixUnitaire != null ? prixUnitaire.Value : 0;
-
-            var quantité = _entite.GetAttributeValue<Decimal>("vdl_quantite");
-
-            Money remise = _entite.GetAttributeValue<Money>("vdl_remise");
-            Decimal remiseVal = remise != null ? remise.Value : 0;
-
-            Decimal remisePourcentage = _entite.GetAttributeValue<Decimal>("vdl_remisepourcentage") / 100;
-
-            Decimal total = 0;
-            Entity entite = new Entity(_entite.LogicalName, _entite.Id);
-            // entite["vdl_name"] = _entite.GetAttributeValue<String>("vdl_name");
-
-            if (prixUnitaireVal == 0)
-            {
-                total = 0;
-                remisePourcentage = 0;
-                remise = new Money(0);
-                montantTaxe = 0;
-            }
-            else
-            {
-                if (quantité == 0)
-                {
-                    total = 0;
-                    remisePourcentage = 0;
-                    remiseVal = 0;
-                }
-                else if (remiseMontant)
-                {
-                    //  total = (quantité * Math.Round(prixUnitaireVal - remiseVal)) * (1 + montantTaxe / 100);
-
-                    remisePourcentage = remiseVal / prixUnitaireVal / quantité;
-
-                    entite.Attributes.Add("vdl_remisepourcentage", remisePourcentage * 100);
-                    entite.Attributes.Add("vdl_remise", new Money(remiseVal));
-                }
-                else
-                {
-                    //total = quantité * Math.Round(prixUnitaireVal * (1 - remisePourcentage) * (1 + montantTaxe / 100), 2);
-
-                    remiseVal = remisePourcentage * prixUnitaireVal * quantité;
-                    Money mRemise = new Money(remiseVal);
-                    entite.Attributes.Add("vdl_remise", mRemise);
-                    entite.Attributes.Add("vdl_remisepourcentage", remisePourcentage * 100);
-                }
-            }
-
-            Money mMontantHT = new Money(prixUnitaireVal * quantité - remiseVal);
-            Money mTaxes = new Money(mMontantHT.Value * montantTaxe / 100);
-            Money mTotal = new Money(mMontantHT.Value + mTaxes.Value);
-
-            // --- CORRECTION COEFF ---
-            // Utiliser d'abord le coeff DE LA LIGNE (historisé). S'il n'existe pas encore,
-            // on le "snapshot" depuis le contrat UNE SEULE FOIS, puis on calcule avec celui de la ligne.
-            Decimal coeffLigne = 1;
-
-            if (_entite.Contains("vdl_coefficientactif"))
-            {
-                coeffLigne = _entite.GetAttributeValue<Decimal>("vdl_coefficientactif");
-            }
-            else if (_entiteParent.Contains("vdl_coefficientactif"))
-            {
-                coeffLigne = _entiteParent.GetAttributeValue<Decimal>("vdl_coefficientactif");
-                entite.Attributes.Add("vdl_coefficientactif", coeffLigne); // snapshot une fois
-            }
-
-            mMontantHT = new Money(Math.Round(coeffLigne * mMontantHT.Value, 2));
-            mTaxes.Value = Math.Round(mMontantHT.Value * montantTaxe / 100, 2);
-            mTotal.Value = Math.Round(mMontantHT.Value + mTaxes.Value, 2);
-            // --- FIN CORRECTION COEFF ---
-
-            entite.Attributes.Add("vdl_taxes", mTaxes);
-            entite.Attributes.Add("vdl_total", mTotal);
-            entite.Attributes.Add("vdl_montantht", mMontantHT);
-
-            //Ajoute le produit parent
-            EntityReference produitRef = _entite.GetAttributeValue<EntityReference>("vdl_produitid");
-            if (produitRef != null)
-            {
-                EntityReference produitParentRef = _organizationService.Retrieve(produitRef.LogicalName, produitRef.Id, new ColumnSet("vdl_familleid")).GetAttributeValue<EntityReference>("vdl_familleid");
-
-                entite.Attributes.Add("vdl_produitparentid", produitParentRef);
-            }
-
-            //throw new InvalidPluginExecutionException($"Taxes : {mTaxes.Value}");
-
-            _organizationService.Update(entite);
+            return context.InputParameters["Target"] as Entity;
         }
-        
 
-        /// <summary>
-        /// Calcul le montant HT des produits de devis/commande/facture/opportunité
-        /// </summary>
-        /// <param name="_organizationService"></param>
-        /// <param name="_entite"></param>
-        /// <param name="_entiteParent"></param>
-        public static void CalculMontantGlobal(IOrganizationService _organizationService, Entity _entite, Entity _entiteParent, ITracingService tracing)
+        public static Entity GetPreImage(IPluginExecutionContext context, string imageName = "Image")
         {
-            if (_entiteParent == null) return;
-
-            // Construction des filtres : parent et actif
-            FilterExpression filter = new FilterExpression(LogicalOperator.And);
-            filter.AddCondition(new ConditionExpression(_entiteParent.LogicalName + "id", ConditionOperator.Equal, _entiteParent.Id));
-            filter.AddCondition(new ConditionExpression("statecode", ConditionOperator.Equal, 0));
-
-            QueryExpression query = new QueryExpression(_entite.LogicalName)
+            if (context.PreEntityImages != null &&
+                context.PreEntityImages.Contains(imageName))
             {
-                ColumnSet = new ColumnSet("vdl_prixunitaire", "vdl_taxes", "vdl_quantite", "vdl_remise", "vdl_montantht"),
-                Criteria = { Filters = { filter } }
+                return context.PreEntityImages[imageName];
+            }
+
+            return null;
+        }
+
+        public static Entity GetPostImage(IPluginExecutionContext context, string imageName = "Image")
+        {
+            if (context.PostEntityImages != null &&
+                context.PostEntityImages.Contains(imageName))
+            {
+                return context.PostEntityImages[imageName];
+            }
+
+            return null;
+        }
+
+        public static Entity GetImageOrTarget(IPluginExecutionContext context)
+        {
+            Entity postImage = GetPostImage(context);
+            if (postImage != null)
+                return postImage;
+
+            Entity preImage = GetPreImage(context);
+            if (preImage != null)
+                return preImage;
+
+            return GetTarget(context);
+        }
+
+        public static Entity GetListePrix(
+            IOrganizationService service,
+            EntityReference produitRef,
+            Entity parent)
+        {
+            OptionSetValue relation =
+                parent.GetAttributeValue<OptionSetValue>("vdl_relationcode");
+
+            OptionSetValue natureRelation =
+                parent.GetAttributeValue<OptionSetValue>("vdl_naturerelationcode");
+
+            EntityReference deviseRef =
+                parent.GetAttributeValue<EntityReference>("transactioncurrencyid");
+
+            QueryExpression query = new QueryExpression("vdl_listeprix")
+            {
+                ColumnSet = GetListePrixColumnSet(),
+                TopCount = 1
             };
 
-            var entiteCol = _organizationService.RetrieveMultiple(query);
+            query.Criteria.AddCondition("statecode", ConditionOperator.Equal, 0);
+            query.Criteria.AddCondition("vdl_isactif", ConditionOperator.Equal, true);
+            query.Criteria.AddCondition("vdl_produitid", ConditionOperator.Equal, produitRef.Id);
 
-            Decimal montantHT = 0;
-            Decimal taxes = 0;
+            if (relation != null)
+                query.Criteria.AddCondition("vdl_relationcode", ConditionOperator.Equal, relation.Value);
 
-            foreach (var entite in entiteCol.Entities)
-            {
-                taxes += entite.GetAttributeValue<Money>("vdl_taxes")?.Value ?? 0;
-                montantHT += entite.GetAttributeValue<Money>("vdl_montantht")?.Value ?? 0;
-            }
+            if (natureRelation != null)
+                query.Criteria.AddCondition("vdl_naturerelationcode", ConditionOperator.Equal, natureRelation.Value);
 
-            _entiteParent["vdl_montantht"] = new Money(montantHT);
-            _entiteParent["vdl_taxes"] = new Money(taxes);
-            _entiteParent["vdl_montantttc"] = new Money(montantHT + taxes);
+            if (deviseRef != null)
+                query.Criteria.AddCondition("transactioncurrencyid", ConditionOperator.Equal, deviseRef.Id);
 
-            _organizationService.Update(_entiteParent);
+            AddDateValidityConditions(query);
+
+            EntityCollection result = service.RetrieveMultiple(query);
+
+            if (result.Entities.Count > 0)
+                return result.Entities[0];
+
+            return GetListePrixReference(service, produitRef, deviseRef);
         }
 
-        /// <summary>
-        /// Calcul le montant total des produits de devis/commande/facture/opportunité
-        /// </summary>
-        /// <param name="_organizationService"></param>
-        /// <param name="_entite"></param>
-        public static void CalculMontantTTC(IOrganizationService _organizationService, Entity _entite)
+        private static Entity GetListePrixReference(
+            IOrganizationService service,
+            EntityReference produitRef,
+            EntityReference deviseRef)
         {
-            Boolean isRemise = _entite.GetAttributeValue<Boolean>("vdl_isremise");
-
-            Money montantInitial = _entite.GetAttributeValue<Money>("vdl_montantht");
-            Decimal montantInitialVal = montantInitial != null ? montantInitial.Value : 0;
-
-            Money remise = _entite.GetAttributeValue<Money>("vdl_remise");
-
-            Decimal remiseVal = remise != null ? remise.Value : 0;
-            if (remiseVal == 0)
+            QueryExpression query = new QueryExpression("vdl_listeprix")
             {
-                remise = new Money(0);
+                ColumnSet = GetListePrixColumnSet(),
+                TopCount = 1
+            };
+
+            query.Criteria.AddCondition("statecode", ConditionOperator.Equal, 0);
+            query.Criteria.AddCondition("vdl_isactif", ConditionOperator.Equal, true);
+            query.Criteria.AddCondition("vdl_isprixreference", ConditionOperator.Equal, true);
+            query.Criteria.AddCondition("vdl_produitid", ConditionOperator.Equal, produitRef.Id);
+
+            if (deviseRef != null)
+                query.Criteria.AddCondition("transactioncurrencyid", ConditionOperator.Equal, deviseRef.Id);
+
+            AddDateValidityConditions(query);
+
+            EntityCollection result = service.RetrieveMultiple(query);
+
+            if (result.Entities.Count == 0)
+            {
+                throw new InvalidPluginExecutionException(
+                    "Aucune liste de prix active ou prix de référence n'a été trouvée pour ce produit."
+                );
             }
 
-            Decimal remisePourcentage = _entite.GetAttributeValue<Decimal>("vdl_remisepourcentage");
+            return result.Entities[0];
+        }
 
-            Money mTaxes = _entite.GetAttributeValue<Money>("vdl_taxes");
-            Decimal taxesVal = mTaxes != null ? mTaxes.Value : 0;
-            mTaxes = new Money(taxesVal);
+        private static ColumnSet GetListePrixColumnSet()
+        {
+            return new ColumnSet(
+                "vdl_listeprixid",
+                "vdl_nom",
+                "vdl_montantht",
+                "vdl_tauxtvacode",
+                "transactioncurrencyid",
+                "vdl_zonegeographiquecode"
+            );
+        }
 
-            Decimal total = 0;
+        private static void AddDateValidityConditions(QueryExpression query)
+        {
+            DateTime today = DateTime.UtcNow.Date;
 
-            Entity entite = new Entity(_entite.LogicalName, _entite.Id);
+            FilterExpression validityFilter = new FilterExpression(LogicalOperator.And);
 
-            if (montantInitialVal == 0)
+            FilterExpression startFilter = new FilterExpression(LogicalOperator.Or);
+            startFilter.AddCondition("vdl_datedebutvalidite", ConditionOperator.Null);
+            startFilter.AddCondition("vdl_datedebutvalidite", ConditionOperator.OnOrBefore, today);
+
+            FilterExpression endFilter = new FilterExpression(LogicalOperator.Or);
+            endFilter.AddCondition("vdl_datefinvalidite", ConditionOperator.Null);
+            endFilter.AddCondition("vdl_datefinvalidite", ConditionOperator.OnOrAfter, today);
+
+            validityFilter.AddFilter(startFilter);
+            validityFilter.AddFilter(endFilter);
+
+            query.Criteria.AddFilter(validityFilter);
+        }
+
+        public static void AppliquerListePrix(Entity target, Entity listePrix)
+        {
+            target["vdl_tarificationid"] = listePrix.ToEntityReference();
+
+            EntityReference deviseRef =
+                listePrix.GetAttributeValue<EntityReference>("transactioncurrencyid");
+
+            if (deviseRef != null)
+                target["transactioncurrencyid"] = deviseRef;
+
+            Decimal prixUnitaire =
+                listePrix.GetAttributeValue<Money>("vdl_montantht")?.Value ?? 0m;
+
+            target["vdl_prixunitaireht"] = new Money(prixUnitaire);
+
+            OptionSetValue tauxTva =
+                listePrix.GetAttributeValue<OptionSetValue>("vdl_tauxtvacode");
+
+            if (tauxTva != null)
+                target["vdl_tauxtvacode"] = tauxTva;
+        }
+
+        public static void GenererNomProduit(
+            IOrganizationService service,
+            Entity target,
+            EntityReference produitRef,
+            Entity listePrix)
+        {
+            String nomActuel = target.GetAttributeValue<String>("vdl_nom");
+
+            if (!String.IsNullOrWhiteSpace(nomActuel))
+                return;
+
+            Entity produit = service.Retrieve(
+                produitRef.LogicalName,
+                produitRef.Id,
+                new ColumnSet("vdl_nom")
+            );
+
+            String nomProduit = produit.GetAttributeValue<String>("vdl_nom");
+            String nomTarification = listePrix.GetAttributeValue<String>("vdl_nom");
+
+            String zone = null;
+
+            if (listePrix.FormattedValues.Contains("vdl_zonegeographiquecode"))
             {
-                total = 0;
-                remisePourcentage = 0;
-                remise = new Money(0);
-                mTaxes = new Money(0);
+                zone = listePrix.FormattedValues["vdl_zonegeographiquecode"];
+            }
+
+            if (!string.IsNullOrWhiteSpace(zone))
+                target["vdl_nom"] = $"{nomProduit} - {nomTarification} - {zone}";
+            else
+                target["vdl_nom"] = $"{nomProduit} - {nomTarification}";
+        }
+
+        public static void CalculerMontantsLigne(
+            Entity target,
+            Entity preImage,
+            Boolean avecRemise)
+        {
+            Decimal prixUnitaireHT =
+                GetMoneyValue(target, preImage, "vdl_prixunitaireht");
+
+            Decimal quantite =
+                GetDecimalValue(target, preImage, "vdl_quantite");
+
+            if (quantite <= 0)
+            {
+                quantite = 1m;
+                target["vdl_quantite"] = quantite;
+            }
+
+            Decimal montantBrutHT = prixUnitaireHT * quantite;
+            Decimal montantRemise = 0m;
+
+            if (avecRemise)
+            {
+                montantRemise = CalculerRemise(target, preImage, montantBrutHT);
+            }
+
+            Decimal montantHT = montantBrutHT - montantRemise;
+
+            if (montantHT < 0)
+                montantHT = 0m;
+
+            Decimal tauxTva = GetTauxTva(target, preImage);
+
+            Decimal montantTVA = montantHT * tauxTva / 100m;
+            Decimal montantTTC = montantHT + montantTVA;
+
+            target["vdl_montantht"] = new Money(Math.Round(montantHT, 2));
+            target["vdl_montanttva"] = new Money(Math.Round(montantTVA, 2));
+            target["vdl_montantttc"] = new Money(Math.Round(montantTTC, 2));
+        }
+
+        private static Decimal CalculerRemise(
+            Entity target,
+            Entity preImage,
+            Decimal montantBrutHT)
+        {
+            Boolean remiseEnPourcentage =
+                GetBooleanValue(target, preImage, "vdl_istyperemise");
+
+            Decimal remisePourcentage =
+                GetDecimalValue(target, preImage, "vdl_remise");
+
+            Decimal remiseValeur =
+                GetDecimalValue(target, preImage, "vdl_remisevaleur");
+
+            if (remiseEnPourcentage)
+            {
+                Decimal montantRemise = montantBrutHT * remisePourcentage / 100m;
+                target["vdl_remisevaleur"] = Math.Round(montantRemise, 2);
+                return montantRemise;
             }
             else
             {
-                if (isRemise)
+                if (montantBrutHT > 0)
                 {
-                    remisePourcentage = 100 * remiseVal / (montantInitialVal + taxesVal);
-                    total = montantInitialVal - remiseVal + taxesVal;
+                    target["vdl_remise"] =
+                        Math.Round(remiseValeur / montantBrutHT * 100m, 2);
                 }
-                else
-                {
-                    remiseVal = remisePourcentage * (montantInitialVal + taxesVal) / 100;
-                    remise.Value = remiseVal;
 
-                    total = (montantInitialVal + taxesVal) * (1 - remisePourcentage / 100);
-                }
+                return remiseValeur;
             }
-
-            Money mTotal = new Money(total);
-
-            entite.Attributes.Add("vdl_taxes", mTaxes);
-            entite.Attributes.Add("vdl_montantttc", mTotal);
-
-            _organizationService.Update(entite);
         }
 
+        private static Decimal GetTauxTva(Entity target, Entity preImage)
+        {
+            OptionSetValue option =
+                GetOptionSetValue(target, preImage, "vdl_tauxtvacode");
 
+            if (option == null)
+                return 0m;
+
+            switch (option.Value)
+            {
+                case 948300000:
+                    return 0m;
+
+                case 948300001:
+                    return 5.5m;
+
+                case 948300002:
+                    return 10m;
+
+                case 948300003:
+                    return 20m;
+
+                default:
+                    return 0m;
+            }
+        }
+
+        public static void CalculerTotauxParent(
+            IOrganizationService service,
+            IPluginExecutionContext context,
+            String parentLogicalName,
+            String childLogicalName,
+            String parentLookupName)
+        {
+            Entity child = GetImageOrTarget(context);
+
+            if (child == null)
+                return;
+
+            EntityReference parentRef =
+                child.GetAttributeValue<EntityReference>(parentLookupName);
+
+            if (parentRef == null)
+                return;
+
+            QueryExpression query = new QueryExpression(childLogicalName)
+            {
+                ColumnSet = new ColumnSet(
+                    "vdl_montantht",
+                    "vdl_montanttva",
+                    "vdl_montantttc"
+                )
+            };
+
+            query.Criteria.AddCondition("statecode", ConditionOperator.Equal, 0);
+            query.Criteria.AddCondition(parentLookupName, ConditionOperator.Equal, parentRef.Id);
+
+            EntityCollection children = service.RetrieveMultiple(query);
+
+            Decimal totalHT = 0m;
+            Decimal totalTVA = 0m;
+            Decimal totalTTC = 0m;
+
+            foreach (Entity line in children.Entities)
+            {
+                totalHT += line.GetAttributeValue<Money>("vdl_montantht")?.Value ?? 0m;
+                totalTVA += line.GetAttributeValue<Money>("vdl_montanttva")?.Value ?? 0m;
+                totalTTC += line.GetAttributeValue<Money>("vdl_montantttc")?.Value ?? 0m;
+            }
+
+            Entity updateParent = new Entity(parentLogicalName, parentRef.Id);
+            updateParent["vdl_montantht"] = new Money(Math.Round(totalHT, 2));
+            updateParent["vdl_montanttva"] = new Money(Math.Round(totalTVA, 2));
+            updateParent["vdl_montantttc"] = new Money(Math.Round(totalTTC, 2));
+
+            service.Update(updateParent);
+        }
+
+        private static Money GetMoney(Entity target, Entity preImage, string fieldName)
+        {
+            if (target.Contains(fieldName))
+                return target.GetAttributeValue<Money>(fieldName);
+
+            return preImage?.GetAttributeValue<Money>(fieldName);
+        }
+
+        private static Decimal GetMoneyValue(Entity target, Entity preImage, string fieldName)
+        {
+            return GetMoney(target, preImage, fieldName)?.Value ?? 0m;
+        }
+
+        private static Decimal GetDecimalValue(Entity target, Entity preImage, string fieldName)
+        {
+            if (target.Contains(fieldName))
+                return target.GetAttributeValue<decimal>(fieldName);
+
+            return preImage?.GetAttributeValue<decimal>(fieldName) ?? 0m;
+        }
+
+        private static Boolean GetBooleanValue(Entity target, Entity preImage, string fieldName)
+        {
+            if (target.Contains(fieldName))
+                return target.GetAttributeValue<bool>(fieldName);
+
+            return preImage?.GetAttributeValue<bool>(fieldName) ?? false;
+        }
+
+        private static OptionSetValue GetOptionSetValue(Entity target, Entity preImage, string fieldName)
+        {
+            if (target.Contains(fieldName))
+                return target.GetAttributeValue<OptionSetValue>(fieldName);
+
+            return preImage?.GetAttributeValue<OptionSetValue>(fieldName);
+        }
     }
 }

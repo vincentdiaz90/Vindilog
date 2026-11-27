@@ -776,7 +776,15 @@ namespace Vindilog.Plugins
         public static readonly string Compte = "vdl_compte";
         public static readonly string Contact = "vdl_contact";
         public static readonly string Opportunite = "vdl_opportunite";
+        public static readonly string Devis = "vdl_devis";
+        public static readonly string Facture = "vdl_facture";
+        public static readonly string Contrat = "vdl_contrat";
+        public static readonly string Avenant = "vdl_avenant";
         public static readonly string ProduitOpportunite = "vdl_produitopportunite";
+        public static readonly string ProduitDevis = "vdl_produitdevis";
+        public static readonly string ProduitFacture = "vdl_produitfacture";
+        public static readonly string ProduitContrat = "vdl_produitcontrat";
+        public static readonly string ProduitAvenant = "vdl_produitavenant";
         public static readonly string RelationCompte = "vdl_relationcompte";
         public static readonly string RelationCompteContact = "vdl_relationcomptecontact";
     }

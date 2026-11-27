@@ -14,6 +14,9 @@
         public const string Opportunite = "vdl_opportunite";
         public const string RelationCompte = "vdl_relationcompte";
         public const string RelationCompteContact = "vdl_relationcomptecontact";
+        public const string Produit = "vdl_produit";
+        public const string Devis = "vdl_devis";
+        public const string ProduitDevis = "vdl_produitdevis";
     }
 
     public static class ImageNames

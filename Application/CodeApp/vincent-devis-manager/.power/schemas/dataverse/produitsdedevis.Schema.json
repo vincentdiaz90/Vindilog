@@ -1,0 +1,745 @@
+{
+  "name": "vdl_produitdevis",
+  "title": "Produits de devis",
+  "schema": {
+    "type": "array",
+    "items": {
+      "type": "object",
+      "x-ms-dataverse-entity": true,
+      "x-ms-dataverse-entityset": "vdl_produitdevises",
+      "x-ms-dataverse-primary-id": "vdl_produitdevisid",
+      "x-ms-dataverse-primary-name": "vdl_identifiant",
+      "properties": {
+        "createdby": {
+          "type": "string",
+          "title": "Créé par",
+          "x-ms-dataverse-attribute": "createdby",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "CreatedBy",
+          "x-ms-dataverse-navigation-properties": [
+            "createdby"
+          ],
+          "x-ms-read-only": true
+        },
+        "createdbyname": {
+          "type": "string",
+          "title": "createdbyname",
+          "x-ms-dataverse-attribute": "createdbyname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "CreatedByName",
+          "x-ms-dataverse-attribute-of": "createdby",
+          "x-ms-read-only": true,
+          "maxLength": 100
+        },
+        "createdbyyominame": {
+          "type": "string",
+          "title": "createdbyyominame",
+          "x-ms-dataverse-attribute": "createdbyyominame",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "CreatedByYomiName",
+          "x-ms-dataverse-attribute-of": "createdby",
+          "x-ms-read-only": true,
+          "required": true,
+          "maxLength": 100
+        },
+        "createdon": {
+          "type": "string",
+          "title": "Créé le",
+          "x-ms-dataverse-attribute": "createdon",
+          "x-ms-dataverse-type": "DateTimeType",
+          "x-ms-schema-name": "CreatedOn",
+          "x-ms-read-only": true
+        },
+        "createdonbehalfby": {
+          "type": "string",
+          "title": "Créé par (délégué)",
+          "x-ms-dataverse-attribute": "createdonbehalfby",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "CreatedOnBehalfBy",
+          "x-ms-dataverse-navigation-properties": [
+            "createdonbehalfby"
+          ],
+          "x-ms-read-only": true
+        },
+        "createdonbehalfbyname": {
+          "type": "string",
+          "title": "createdonbehalfbyname",
+          "x-ms-dataverse-attribute": "createdonbehalfbyname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "CreatedOnBehalfByName",
+          "x-ms-dataverse-attribute-of": "createdonbehalfby",
+          "x-ms-read-only": true,
+          "maxLength": 100
+        },
+        "createdonbehalfbyyominame": {
+          "type": "string",
+          "title": "createdonbehalfbyyominame",
+          "x-ms-dataverse-attribute": "createdonbehalfbyyominame",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "CreatedOnBehalfByYomiName",
+          "x-ms-dataverse-attribute-of": "createdonbehalfby",
+          "x-ms-read-only": true,
+          "required": true,
+          "maxLength": 100
+        },
+        "exchangerate": {
+          "type": "string",
+          "title": "Taux de change",
+          "x-ms-dataverse-attribute": "exchangerate",
+          "x-ms-dataverse-type": "DecimalType",
+          "x-ms-schema-name": "ExchangeRate",
+          "x-ms-read-only": true
+        },
+        "importsequencenumber": {
+          "type": "string",
+          "title": "Numéro séquentiel d’importation",
+          "x-ms-dataverse-attribute": "importsequencenumber",
+          "x-ms-dataverse-type": "IntegerType",
+          "x-ms-schema-name": "ImportSequenceNumber"
+        },
+        "modifiedby": {
+          "type": "string",
+          "title": "Modifié par",
+          "x-ms-dataverse-attribute": "modifiedby",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "ModifiedBy",
+          "x-ms-dataverse-navigation-properties": [
+            "modifiedby"
+          ],
+          "x-ms-read-only": true
+        },
+        "modifiedbyname": {
+          "type": "string",
+          "title": "modifiedbyname",
+          "x-ms-dataverse-attribute": "modifiedbyname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "ModifiedByName",
+          "x-ms-dataverse-attribute-of": "modifiedby",
+          "x-ms-read-only": true,
+          "maxLength": 100
+        },
+        "modifiedbyyominame": {
+          "type": "string",
+          "title": "modifiedbyyominame",
+          "x-ms-dataverse-attribute": "modifiedbyyominame",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "ModifiedByYomiName",
+          "x-ms-dataverse-attribute-of": "modifiedby",
+          "x-ms-read-only": true,
+          "required": true,
+          "maxLength": 100
+        },
+        "modifiedon": {
+          "type": "string",
+          "title": "Modifié le",
+          "x-ms-dataverse-attribute": "modifiedon",
+          "x-ms-dataverse-type": "DateTimeType",
+          "x-ms-schema-name": "ModifiedOn",
+          "x-ms-read-only": true
+        },
+        "modifiedonbehalfby": {
+          "type": "string",
+          "title": "Modifié par (délégué)",
+          "x-ms-dataverse-attribute": "modifiedonbehalfby",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "ModifiedOnBehalfBy",
+          "x-ms-dataverse-navigation-properties": [
+            "modifiedonbehalfby"
+          ],
+          "x-ms-read-only": true
+        },
+        "modifiedonbehalfbyname": {
+          "type": "string",
+          "title": "modifiedonbehalfbyname",
+          "x-ms-dataverse-attribute": "modifiedonbehalfbyname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "ModifiedOnBehalfByName",
+          "x-ms-dataverse-attribute-of": "modifiedonbehalfby",
+          "x-ms-read-only": true,
+          "maxLength": 100
+        },
+        "modifiedonbehalfbyyominame": {
+          "type": "string",
+          "title": "modifiedonbehalfbyyominame",
+          "x-ms-dataverse-attribute": "modifiedonbehalfbyyominame",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "ModifiedOnBehalfByYomiName",
+          "x-ms-dataverse-attribute-of": "modifiedonbehalfby",
+          "x-ms-read-only": true,
+          "required": true,
+          "maxLength": 100
+        },
+        "overriddencreatedon": {
+          "type": "string",
+          "title": "Enregistrement créé le",
+          "x-ms-dataverse-attribute": "overriddencreatedon",
+          "x-ms-dataverse-type": "DateTimeType",
+          "x-ms-schema-name": "OverriddenCreatedOn"
+        },
+        "ownerid": {
+          "type": "string",
+          "title": "Propriétaire",
+          "x-ms-dataverse-attribute": "ownerid",
+          "x-ms-dataverse-type": "OwnerType",
+          "x-ms-schema-name": "OwnerId",
+          "required": true
+        },
+        "owneridname": {
+          "type": "string",
+          "title": "owneridname",
+          "x-ms-dataverse-attribute": "owneridname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "OwnerIdName",
+          "x-ms-dataverse-attribute-of": "ownerid",
+          "x-ms-read-only": true,
+          "required": true,
+          "maxLength": 100
+        },
+        "owneridtype": {
+          "type": "string",
+          "title": "owneridtype",
+          "x-ms-dataverse-attribute": "owneridtype",
+          "x-ms-dataverse-type": "EntityNameType",
+          "x-ms-schema-name": "OwnerIdType",
+          "x-ms-dataverse-attribute-of": "ownerid",
+          "required": true
+        },
+        "owneridyominame": {
+          "type": "string",
+          "title": "owneridyominame",
+          "x-ms-dataverse-attribute": "owneridyominame",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "OwnerIdYomiName",
+          "x-ms-dataverse-attribute-of": "ownerid",
+          "x-ms-read-only": true,
+          "required": true,
+          "maxLength": 100
+        },
+        "owningbusinessunit": {
+          "type": "string",
+          "title": "Division propriétaire",
+          "x-ms-dataverse-attribute": "owningbusinessunit",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "OwningBusinessUnit",
+          "x-ms-dataverse-navigation-properties": [
+            "owningbusinessunit"
+          ],
+          "x-ms-read-only": true
+        },
+        "owningbusinessunitname": {
+          "type": "string",
+          "title": "owningbusinessunitname",
+          "x-ms-dataverse-attribute": "owningbusinessunitname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "OwningBusinessUnitName",
+          "x-ms-dataverse-attribute-of": "owningbusinessunit",
+          "x-ms-read-only": true,
+          "required": true,
+          "maxLength": 100
+        },
+        "owningteam": {
+          "type": "string",
+          "title": "Équipe propriétaire",
+          "x-ms-dataverse-attribute": "owningteam",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "OwningTeam",
+          "x-ms-dataverse-navigation-properties": [
+            "owningteam"
+          ],
+          "x-ms-read-only": true
+        },
+        "owninguser": {
+          "type": "string",
+          "title": "Utilisateur propriétaire",
+          "x-ms-dataverse-attribute": "owninguser",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "OwningUser",
+          "x-ms-dataverse-navigation-properties": [
+            "owninguser"
+          ],
+          "x-ms-read-only": true
+        },
+        "statecode": {
+          "type": "string",
+          "title": "Statut",
+          "x-ms-dataverse-attribute": "statecode",
+          "x-ms-dataverse-type": "StateType",
+          "x-ms-schema-name": "statecode",
+          "required": true,
+          "enum": [
+            "Actif",
+            "Inactif"
+          ],
+          "x-ms-enum-values": [
+            0,
+            1
+          ],
+          "Color": [
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "479e7bd7-08b5-f111-aaad-6045bd59648a",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "Statut",
+          "x-ms-optionSetType": "State"
+        },
+        "statecodename": {
+          "type": "string",
+          "title": "statecodename",
+          "x-ms-dataverse-attribute": "statecodename",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "statecodeName",
+          "x-ms-dataverse-attribute-of": "statecode",
+          "x-ms-read-only": true
+        },
+        "statuscode": {
+          "type": "string",
+          "title": "Raison du statut",
+          "x-ms-dataverse-attribute": "statuscode",
+          "x-ms-dataverse-type": "StatusType",
+          "x-ms-schema-name": "statuscode",
+          "enum": [
+            "Actif",
+            "Inactif"
+          ],
+          "x-ms-enum-values": [
+            1,
+            2
+          ],
+          "Color": [
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "539e7bd7-08b5-f111-aaad-6045bd59648a",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "Raison du statut",
+          "x-ms-optionSetType": "Status"
+        },
+        "statuscodename": {
+          "type": "string",
+          "title": "statuscodename",
+          "x-ms-dataverse-attribute": "statuscodename",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "statuscodeName",
+          "x-ms-dataverse-attribute-of": "statuscode",
+          "x-ms-read-only": true
+        },
+        "timezoneruleversionnumber": {
+          "type": "string",
+          "title": "Numéro de version de la règle du fuseau horaire",
+          "x-ms-dataverse-attribute": "timezoneruleversionnumber",
+          "x-ms-dataverse-type": "IntegerType",
+          "x-ms-schema-name": "TimeZoneRuleVersionNumber"
+        },
+        "transactioncurrencyid": {
+          "type": "string",
+          "title": "Devise",
+          "x-ms-dataverse-attribute": "transactioncurrencyid",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "TransactionCurrencyId",
+          "x-ms-dataverse-navigation-properties": [
+            "transactioncurrencyid"
+          ]
+        },
+        "transactioncurrencyidname": {
+          "type": "string",
+          "title": "transactioncurrencyidname",
+          "x-ms-dataverse-attribute": "transactioncurrencyidname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "TransactionCurrencyIdName",
+          "x-ms-dataverse-attribute-of": "transactioncurrencyid",
+          "x-ms-read-only": true,
+          "maxLength": 100
+        },
+        "utcconversiontimezonecode": {
+          "type": "string",
+          "title": "Code de fuseau horaire pour la conversion UTC",
+          "x-ms-dataverse-attribute": "utcconversiontimezonecode",
+          "x-ms-dataverse-type": "IntegerType",
+          "x-ms-schema-name": "UTCConversionTimeZoneCode"
+        },
+        "vdl_codetaxeid": {
+          "type": "string",
+          "title": "Code taxe",
+          "x-ms-dataverse-attribute": "vdl_codetaxeid",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "vdl_CodeTaxeId",
+          "x-ms-dataverse-navigation-properties": [
+            "vdl_CodeTaxeId"
+          ]
+        },
+        "vdl_codetaxeidname": {
+          "type": "string",
+          "title": "vdl_codetaxeidname",
+          "x-ms-dataverse-attribute": "vdl_codetaxeidname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "vdl_CodeTaxeIdName",
+          "x-ms-dataverse-attribute-of": "vdl_codetaxeid",
+          "x-ms-read-only": true,
+          "maxLength": 850
+        },
+        "vdl_coutrevienttotal": {
+          "type": "string",
+          "title": "Coût de revient total",
+          "x-ms-dataverse-attribute": "vdl_coutrevienttotal",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "vdl_CoutRevientTotal"
+        },
+        "vdl_coutrevienttotal_base": {
+          "type": "string",
+          "title": "Coût de revient total (de base)",
+          "x-ms-dataverse-attribute": "vdl_coutrevienttotal_base",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "vdl_coutrevienttotal_Base",
+          "x-ms-read-only": true
+        },
+        "vdl_coutrevientunitaire": {
+          "type": "string",
+          "title": "Coût de revient unitaire",
+          "x-ms-dataverse-attribute": "vdl_coutrevientunitaire",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "vdl_CoutRevientUnitaire"
+        },
+        "vdl_coutrevientunitaire_base": {
+          "type": "string",
+          "title": "Coût de revient unitaire (de base)",
+          "x-ms-dataverse-attribute": "vdl_coutrevientunitaire_base",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "vdl_coutrevientunitaire_Base",
+          "x-ms-read-only": true
+        },
+        "vdl_description": {
+          "type": "string",
+          "title": "Description",
+          "x-ms-dataverse-attribute": "vdl_description",
+          "x-ms-dataverse-type": "MemoType",
+          "x-ms-schema-name": "vdl_Description",
+          "maxLength": 2000
+        },
+        "vdl_devisid": {
+          "type": "string",
+          "title": "Devis",
+          "x-ms-dataverse-attribute": "vdl_devisid",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "vdl_DevisId",
+          "x-ms-dataverse-navigation-properties": [
+            "vdl_DevisId"
+          ]
+        },
+        "vdl_devisidname": {
+          "type": "string",
+          "title": "vdl_devisidname",
+          "x-ms-dataverse-attribute": "vdl_devisidname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "vdl_DevisIdName",
+          "x-ms-dataverse-attribute-of": "vdl_devisid",
+          "x-ms-read-only": true,
+          "maxLength": 850
+        },
+        "vdl_ecartenvaleur": {
+          "type": "string",
+          "title": "Ecart en valeur",
+          "x-ms-dataverse-attribute": "vdl_ecartenvaleur",
+          "x-ms-dataverse-type": "DecimalType",
+          "x-ms-schema-name": "vdl_Ecartenvaleur"
+        },
+        "vdl_ecartpourcentage": {
+          "type": "string",
+          "title": "Ecart %",
+          "x-ms-dataverse-attribute": "vdl_ecartpourcentage",
+          "x-ms-dataverse-type": "DecimalType",
+          "x-ms-schema-name": "vdl_EcartPourcentage"
+        },
+        "vdl_identifiant": {
+          "type": "string",
+          "title": "Identifiant",
+          "x-ms-dataverse-attribute": "vdl_identifiant",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "vdl_Identifiant",
+          "x-ms-dataverse-primary-name": true,
+          "required": true,
+          "maxLength": 850
+        },
+        "vdl_isremise": {
+          "type": "string",
+          "title": "Remise",
+          "x-ms-dataverse-attribute": "vdl_isremise",
+          "x-ms-dataverse-type": "BooleanType",
+          "x-ms-schema-name": "vdl_IsRemise",
+          "enum": [
+            "Non",
+            "Oui"
+          ],
+          "x-ms-enum-values": [
+            0,
+            1
+          ],
+          "Color": [
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "489e50ce-13e7-f111-84e9-6045bd56d082",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "Remise",
+          "x-ms-optionSetType": "Boolean"
+        },
+        "vdl_isremiseen": {
+          "type": "string",
+          "title": "Remise en",
+          "x-ms-dataverse-attribute": "vdl_isremiseen",
+          "x-ms-dataverse-type": "BooleanType",
+          "x-ms-schema-name": "vdl_IsRemiseEn",
+          "enum": [
+            "Valeur",
+            "Pourcentage"
+          ],
+          "x-ms-enum-values": [
+            0,
+            1
+          ],
+          "Color": [
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "973996a1-f8e6-f111-84e9-6045bd56d082",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "Remise en",
+          "x-ms-optionSetType": "Boolean"
+        },
+        "vdl_isremiseenname": {
+          "type": "string",
+          "title": "vdl_isremiseenname",
+          "x-ms-dataverse-attribute": "vdl_isremiseenname",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "vdl_isremiseenName",
+          "x-ms-dataverse-attribute-of": "vdl_isremiseen",
+          "x-ms-read-only": true
+        },
+        "vdl_isremisename": {
+          "type": "string",
+          "title": "vdl_isremisename",
+          "x-ms-dataverse-attribute": "vdl_isremisename",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "vdl_isremiseName",
+          "x-ms-dataverse-attribute-of": "vdl_isremise",
+          "x-ms-read-only": true
+        },
+        "vdl_margeht": {
+          "type": "string",
+          "title": "Marge (HT)",
+          "x-ms-dataverse-attribute": "vdl_margeht",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "vdl_MargeHT"
+        },
+        "vdl_margeht_base": {
+          "type": "string",
+          "title": "Marge (HT) (de base)",
+          "x-ms-dataverse-attribute": "vdl_margeht_base",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "vdl_margeht_Base",
+          "x-ms-read-only": true
+        },
+        "vdl_margehtunitaire": {
+          "type": "string",
+          "title": "Marge HT unitaire ",
+          "x-ms-dataverse-attribute": "vdl_margehtunitaire",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "vdl_MargeHTUnitaire"
+        },
+        "vdl_margehtunitaire_base": {
+          "type": "string",
+          "title": "Marge HT unitaire  (de base)",
+          "x-ms-dataverse-attribute": "vdl_margehtunitaire_base",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "vdl_margehtunitaire_Base",
+          "x-ms-read-only": true
+        },
+        "vdl_prixbaseglobalht": {
+          "type": "string",
+          "title": "Prix de base global HT",
+          "x-ms-dataverse-attribute": "vdl_prixbaseglobalht",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "vdl_PrixBaseGlobalHT"
+        },
+        "vdl_prixbaseglobalht_base": {
+          "type": "string",
+          "title": "Prix de base global HT (de base)",
+          "x-ms-dataverse-attribute": "vdl_prixbaseglobalht_base",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "vdl_prixbaseglobalht_Base",
+          "x-ms-read-only": true
+        },
+        "vdl_prixbaseglobalhtaffecte": {
+          "type": "string",
+          "title": "Prix de base global HT affecté",
+          "x-ms-dataverse-attribute": "vdl_prixbaseglobalhtaffecte",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "vdl_PrixBaseGlobalHTAffecte"
+        },
+        "vdl_prixbaseglobalhtaffecte_base": {
+          "type": "string",
+          "title": "Prix de base global HT affecté (de base)",
+          "x-ms-dataverse-attribute": "vdl_prixbaseglobalhtaffecte_base",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "vdl_prixbaseglobalhtaffecte_Base",
+          "x-ms-read-only": true
+        },
+        "vdl_prixbaseht": {
+          "type": "string",
+          "title": "Prix de base HT",
+          "x-ms-dataverse-attribute": "vdl_prixbaseht",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "vdl_PrixBaseHT"
+        },
+        "vdl_prixbaseht_base": {
+          "type": "string",
+          "title": "Prix de base HT (de base)",
+          "x-ms-dataverse-attribute": "vdl_prixbaseht_base",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "vdl_prixbaseht_Base",
+          "x-ms-read-only": true
+        },
+        "vdl_prixbasehtaffecte": {
+          "type": "string",
+          "title": "Prix de base HT affecté",
+          "x-ms-dataverse-attribute": "vdl_prixbasehtaffecte",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "vdl_PrixBaseHTAffecte"
+        },
+        "vdl_prixbasehtaffecte_base": {
+          "type": "string",
+          "title": "Prix de base HT affecté (de base)",
+          "x-ms-dataverse-attribute": "vdl_prixbasehtaffecte_base",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "vdl_prixbasehtaffecte_Base",
+          "x-ms-read-only": true
+        },
+        "vdl_prixhtavecremise": {
+          "type": "string",
+          "title": "Prix HT avec remise",
+          "x-ms-dataverse-attribute": "vdl_prixhtavecremise",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "vdl_PrixHTAvecRemise"
+        },
+        "vdl_prixhtavecremise_base": {
+          "type": "string",
+          "title": "Prix HT avec remise (de base)",
+          "x-ms-dataverse-attribute": "vdl_prixhtavecremise_base",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "vdl_prixhtavecremise_Base",
+          "x-ms-read-only": true
+        },
+        "vdl_prixttc": {
+          "type": "string",
+          "title": "Prix TTC",
+          "x-ms-dataverse-attribute": "vdl_prixttc",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "vdl_PrixTTC"
+        },
+        "vdl_prixttc_base": {
+          "type": "string",
+          "title": "Prix TTC (de base)",
+          "x-ms-dataverse-attribute": "vdl_prixttc_base",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "vdl_prixttc_Base",
+          "x-ms-read-only": true
+        },
+        "vdl_produitdevisid": {
+          "type": "string",
+          "title": "Produit de devis",
+          "x-ms-dataverse-attribute": "vdl_produitdevisid",
+          "x-ms-dataverse-type": "UniqueidentifierType",
+          "x-ms-schema-name": "vdl_ProduitDevisId",
+          "x-ms-dataverse-primary-id": true,
+          "required": true,
+          "x-ms-keyType": "primary"
+        },
+        "vdl_produitid": {
+          "type": "string",
+          "title": "Produit",
+          "x-ms-dataverse-attribute": "vdl_produitid",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "vdl_ProduitId",
+          "x-ms-dataverse-navigation-properties": [
+            "vdl_ProduitId"
+          ]
+        },
+        "vdl_produitidname": {
+          "type": "string",
+          "title": "vdl_produitidname",
+          "x-ms-dataverse-attribute": "vdl_produitidname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "vdl_ProduitIdName",
+          "x-ms-dataverse-attribute-of": "vdl_produitid",
+          "x-ms-read-only": true,
+          "maxLength": 850
+        },
+        "vdl_quantite": {
+          "type": "string",
+          "title": "Quantité",
+          "x-ms-dataverse-attribute": "vdl_quantite",
+          "x-ms-dataverse-type": "DecimalType",
+          "x-ms-schema-name": "vdl_Quantite"
+        },
+        "vdl_remisepourcentage": {
+          "type": "string",
+          "title": "Remise %",
+          "x-ms-dataverse-attribute": "vdl_remisepourcentage",
+          "x-ms-dataverse-type": "DecimalType",
+          "x-ms-schema-name": "vdl_RemisePourcentage"
+        },
+        "vdl_remisevaleur": {
+          "type": "string",
+          "title": "Remise valeur",
+          "x-ms-dataverse-attribute": "vdl_remisevaleur",
+          "x-ms-dataverse-type": "DecimalType",
+          "x-ms-schema-name": "vdl_RemiseValeur"
+        },
+        "vdl_tauxtaxeapplique": {
+          "type": "string",
+          "title": "Taux de taxe appliqué (%)",
+          "x-ms-dataverse-attribute": "vdl_tauxtaxeapplique",
+          "x-ms-dataverse-type": "DecimalType",
+          "x-ms-schema-name": "vdl_TauxTaxeApplique"
+        },
+        "vdl_taxe": {
+          "type": "string",
+          "title": "Taxe",
+          "x-ms-dataverse-attribute": "vdl_taxe",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "vdl_Taxe"
+        },
+        "vdl_taxe_base": {
+          "type": "string",
+          "title": "Taxe (de base)",
+          "x-ms-dataverse-attribute": "vdl_taxe_base",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "vdl_taxe_Base",
+          "x-ms-read-only": true
+        },
+        "versionnumber": {
+          "type": "string",
+          "title": "Numéro de version",
+          "x-ms-dataverse-attribute": "versionnumber",
+          "x-ms-dataverse-type": "BigIntType",
+          "x-ms-schema-name": "VersionNumber",
+          "x-ms-read-only": true
+        }
+      },
+      "required": [
+        "createdbyyominame",
+        "createdonbehalfbyyominame",
+        "modifiedbyyominame",
+        "modifiedonbehalfbyyominame",
+        "ownerid",
+        "owneridname",
+        "owneridtype",
+        "owneridyominame",
+        "owningbusinessunitname",
+        "statecode",
+        "vdl_identifiant",
+        "vdl_produitdevisid"
+      ]
+    }
+  }
+}

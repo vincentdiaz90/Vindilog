@@ -16,14 +16,25 @@ EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Form", "Form", "{45140B73-5459-430E-95A7-185FBC7F19BD}"
 	ProjectSection(SolutionItems) = preProject
 		webressources\js\form\CompteForm.js = webressources\js\form\CompteForm.js
+		webressources\js\form\Devis.js = webressources\js\form\Devis.js
 		webressources\js\form\ListePrixForm.js = webressources\js\form\ListePrixForm.js
 		webressources\js\form\OpportuniteForm.js = webressources\js\form\OpportuniteForm.js
+		ProduitDevisForm.js = ProduitDevisForm.js
 		webressources\js\form\ProduitOpportuniteForm.js = webressources\js\form\ProduitOpportuniteForm.js
 		webressources\js\form\RelationCompteContactForm.js = webressources\js\form\RelationCompteContactForm.js
 		webressources\js\form\RelationCompteForm.js = webressources\js\form\RelationCompteForm.js
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Ribbon", "Ribbon", "{0C8FA823-5DA8-4B0A-9F8F-2F93A54932ED}"
+	ProjectSection(SolutionItems) = preProject
+		webressources\js\ribbon\Devis.js = webressources\js\ribbon\Devis.js
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Commun", "Commun", "{69783B4D-B678-4E4A-938C-E76DA5FC2E75}"
+	ProjectSection(SolutionItems) = preProject
+		webressources\js\Commun\CalculerRentabilite.js = webressources\js\Commun\CalculerRentabilite.js
+		webressources\js\Commun\InitialisationProduit.js = webressources\js\Commun\InitialisationProduit.js
+	EndProjectSection
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -45,6 +56,7 @@ Global
 		{ABB1AF23-B6EA-4B9C-9BDD-9CFD3B80B9F4} = {02EA681E-C7D8-13C7-8484-4AC65E1B71E8}
 		{45140B73-5459-430E-95A7-185FBC7F19BD} = {ABB1AF23-B6EA-4B9C-9BDD-9CFD3B80B9F4}
 		{0C8FA823-5DA8-4B0A-9F8F-2F93A54932ED} = {ABB1AF23-B6EA-4B9C-9BDD-9CFD3B80B9F4}
+		{69783B4D-B678-4E4A-938C-E76DA5FC2E75} = {ABB1AF23-B6EA-4B9C-9BDD-9CFD3B80B9F4}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {70328850-BEC0-4575-85E0-3D694375A968}

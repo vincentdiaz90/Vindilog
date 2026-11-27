@@ -1,0 +1,36 @@
+{
+  "version": "1.0",
+  "appId": null,
+  "appDisplayName": "Vincent Devis Manager",
+  "region": "prod",
+  "appType": "CodeApp",
+  "environmentId": "32f2f935-2303-e58d-afdb-7871af5a3f96",
+  "description": " ",
+  "buildPath": "./dist",
+  "buildEntryPoint": "index.html",
+  "localAppUrl": "http://localhost:3000",
+  "logoPath": "Default",
+  "connectionReferences": {},
+  "databaseReferences": {
+    "default.cds": {
+      "dataSources": {
+        "devis": {
+          "entitySetName": "vdl_devises",
+          "logicalName": "vdl_devis",
+          "isHidden": false
+        },
+        "environment_39a902ba": {
+          "entitySetName": "Environment",
+          "logicalName": "environment_39a902ba",
+          "isHidden": false
+        },
+        "produitsdedevis": {
+          "entitySetName": "vdl_produitdevises",
+          "logicalName": "vdl_produitdevis",
+          "isHidden": false
+        }
+      },
+      "environmentVariableName": ""
+    }
+  }
+}

@@ -1,0 +1,18 @@
+# Visual Studio
+.vs/
+*.user
+*.suo
+
+# Compilation .NET
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+
+# Fichiers temporaires
+*.tmp
+*.log
+
+# Configurations locales et secrets
+.env
+.env.*
