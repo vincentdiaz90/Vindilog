@@ -98,6 +98,9 @@
     <Compile Include="API custom\CalculerRentabilite.cs" />
     <Compile Include="BasePlugin.cs" />
     <Compile Include="Common\Calcul\CalculerTotauxParent.cs" />
+    <Compile Include="Common\Calcul\ConfigurationTotauxParent.cs" />
+    <Compile Include="Common\Calcul\CalculDocument.cs" />
+    <Compile Include="Common\Calcul\TraceCalcul.cs" />
     <Compile Include="Common\Calcul\CalculLigne.cs" />
     <Compile Include="Common\Calcul\CalculRemise.cs" />
     <Compile Include="Common\InitialisationProduit.cs" />

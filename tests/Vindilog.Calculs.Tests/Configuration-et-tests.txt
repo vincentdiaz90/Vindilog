@@ -1,0 +1,92 @@
+CALCULS DEVIS - VALIDATION LOCALE ET CONFIGURATION FUTURE
+
+Aucun déploiement ni changement d'étape Dataverse n'a été effectué.
+
+COMMANDES (depuis la racine du dépôt, avec les outils Visual Studio)
+MSBuild.exe tests/Vindilog.Calculs.Tests/Vindilog.Calculs.Tests.csproj /t:Build /p:Configuration=Debug /verbosity:minimal /nologo
+tests\Vindilog.Calculs.Tests\bin\Debug\Vindilog.Calculs.Tests.exe
+
+Les tests sont exécutables sans service externe ni framework de test supplémentaire.
+Ils utilisent le vrai SDK et les plugins compilés avec un service Dataverse simulé.
+Ils ne reproduisent pas les transactions, les droits ou la concurrence Dataverse.
+
+CONVENTIONS FINANCIERES
+- vdl_prixhtavantremise : somme des HT APRES remise de ligne, AVANT remise globale.
+- vdl_prixhtnet et vdl_prixvente : HT final après remise globale.
+- vdl_isremise (ligne) : true si le HT catalogue est effectivement réduit.
+  Ce champ est calculé côté serveur, pas un interrupteur saisi par l'utilisateur.
+- vdl_isremiseen : true = pourcentage, false = montant.
+- La saisie active est préservée ; seul son équivalent est recalculé.
+- Les montants sont arrondis à deux décimales, AwayFromZero.
+- Sans remise globale, somme des taxes arrondies des lignes.
+- Avec remise globale, répartition proportionnelle du montant par taux de taxe,
+  au centime selon les plus forts restes, puis calcul de la taxe par groupe.
+  La remise globale ne modifie pas les prix/remises stockés sur les lignes.
+- Taxe/taux manquant : taxe et TTC du devis restent vides. Un taux zéro explicite
+  reste un taux valide. HT manquant sur une ligne de quantité positive : HT final vide.
+- Quantité absente ou zéro : ligne exclue de la consolidation.
+- Devis vide : montants calculés à zéro ; remise saisie conservée.
+- Si des lignes subsistent, une remise globale fixe supérieure au nouveau HT
+  bloque l'opération : corriger cette remise avant de réduire/supprimer les lignes.
+- Marge = HT net - coût ; taux de marge = marge / coût * 100 ; taux de marque
+  et rentabilité = marge / HT net * 100. Dénominateur nul : taux vide.
+- Toutes les lignes incluses doivent avoir la même devise que le devis.
+- Initialisation : vdl_produitid désigne le produit catalogue. Copier vdl_coutrevient
+  vers vdl_coutrevientunitaire et vdl_prixhtunitaire vers vdl_prixbaseht.
+- Sur Update PreValidation/PreOperation, relire la ligne si l'image est incomplète.
+  Préserver ses prix existants ; ne reprendre au catalogue que les prix manquants.
+  Un NULL envoyé par le formulaire ne doit pas effacer un prix unitaire enregistré.
+  Un vrai changement de produit renouvelle les deux prix ; renvoyer le même lookup
+  ne provoque pas de remise à jour du prix historique.
+  Un prix absent aussi du catalogue provoque une erreur, pas un effacement des totaux.
+
+ETAPES A VERIFIER MANUELLEMENT AVANT UN FUTUR DEPLOIEMENT AUTORISE
+Toutes les étapes ci-dessous sont synchrones. Ne pas créer de doublons.
+
+Vindilog.Plugins.Devis, table vdl_devis :
+  Create / PreOperation (20)
+  Update / PreOperation (20)
+  Pas d'image obligatoire : les valeurs persistées sont lues puis fusionnées au Target.
+  Les anciennes étapes PostOperation de Devis ne font aucun calcul.
+
+Vindilog.Plugins.ProduitDevis, table vdl_produitdevis :
+  Create / PreValidation (10), PreOperation (20), PostOperation (40)
+  Update / PreValidation (10), PreOperation (20), PostOperation (40)
+  Delete / PostOperation (40)
+
+Sur chaque étape Update de ProduitDevis, enregistrer une PreImage avec l'alias
+exact "Image" et les colonnes suivantes :
+  vdl_devisid, vdl_produitid, transactioncurrencyid, statecode,
+  vdl_quantite, vdl_coutrevientunitaire, vdl_prixbaseht,
+  vdl_isremiseen, vdl_remisepourcentage, vdl_remisevaleur,
+  vdl_coutrevienttotal, vdl_prixbaseglobalht, vdl_prixbasehtaffecte,
+  vdl_prixbaseglobalhtaffecte, vdl_codetaxeid, vdl_tauxtaxeapplique.
+Sur Delete / PostOperation, PreImage "Image" contenant vdl_devisid.
+Pas de PostImage obligatoire pour la consolidation.
+La lecture de secours des étapes Pre ne remplace pas la PreImage des étapes Post :
+l'ancien parent doit rester disponible après un déplacement ou une suppression.
+
+Pour la première recette, ne pas restreindre les attributs filtrants des Update.
+Cela évite de manquer une entrée ou un champ calculé modifié depuis un import/API.
+Des filtres pourront être définis après validation de tous les chemins d'écriture.
+Conserver notamment statecode et vdl_devisid dans tout futur filtre des lignes.
+
+Le compte d'exécution doit pouvoir lire TOUTES les lignes du devis et modifier
+le devis, sinon les totaux pourraient être incomplets ou l'opération refusée.
+Vérifier dans l'environnement les types de colonnes contre les schémas locaux,
+et les autres automatisations susceptibles de réécrire les mêmes montants.
+Les anciennes lignes doivent être recalculées lors d'une reprise dédiée autorisée.
+
+RECETTE DATAVERSE RESTANT A FAIRE
+Création, modification, suppression, activation/désactivation, déplacement de ligne,
+remise fixe devenue excessive, devis vide, taxes mixtes, droits utilisateur,
+suppression en cascade d'un devis et écritures concurrentes/imports en volume.
+Le recalcul complet est idempotent ; il n'assure pas une sérialisation des écritures
+concurrentes. Cette dernière nécessite une validation et éventuellement un mécanisme
+de verrouillage/reprise adapté à l'environnement.
+
+EXTENSION FUTURE
+Définir une ConfigurationTotauxParent pour les champs sources d'une autre table.
+Réutiliser ConsolidationParent.CalculerTotauxParent et CalculDocument.Calculer.
+Adapter dans le plugin parent la correspondance TotauxDocument -> champs destinations.
+Les autres plugins et le JavaScript ne sont pas modifiés par cette évolution.

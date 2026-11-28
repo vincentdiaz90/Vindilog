@@ -1,4 +1,4 @@
-
+﻿
 // JavaScript source code
 
 if (typeof (vdl) === "undefined") {
@@ -82,7 +82,7 @@ vdl.Form.ProduitDevis = (function () {
         effacerPrix(formContext);
 
         try {
-            await vdl.Common.InitialisationProduit.Appliquer(
+            await vdl.Commun.InitialisationProduit.Appliquer(
                 formContext,
                 produitId,
                 correspondances,

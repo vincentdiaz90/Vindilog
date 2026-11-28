@@ -75,7 +75,8 @@ vdl.Commun.InitialisationProduit = (function () {
     }
 
     return {
-        Onload: onload
+        Onload: onload,
+        Appliquer: onload
     };
 
 })();

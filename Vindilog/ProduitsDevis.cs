@@ -3,6 +3,7 @@ using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Query;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Vindilog.Plugins.Common;
 using Vindilog.Plugins.Common.Calcul;
 
@@ -113,6 +114,7 @@ namespace Vindilog.Plugins
                 new LocalPluginContext<Entity>(serviceProvider);
 
             var context = localContext.PluginExecutionContext;
+            TraceCalcul.Contexte(localContext.TracingService, context);
 
             Entity target = Commun.GetTarget(context);
 
@@ -131,6 +133,7 @@ namespace Vindilog.Plugins
                 new LocalPluginContext<Entity>(serviceProvider);
 
             var context = localContext.PluginExecutionContext;
+            TraceCalcul.Contexte(localContext.TracingService, context);
 
             Entity target = Commun.GetTarget(context);
 
@@ -138,14 +141,8 @@ namespace Vindilog.Plugins
                 target.LogicalName != EntityNames.ProduitDevis)
                 return;
 
-            Entity preImage = Commun.GetPreImage(context);
-
-            if (preImage == null)
-            {
-                throw new InvalidPluginExecutionException(
-                    "La PreImage est manquante pour la validation."
-                );
-            }
+            Entity preImage = LireEtatLigne(localContext.OrganizationService, target,
+                Commun.GetPreImage(context), localContext.TracingService);
 
             ValiderDonnees(target, preImage);
         }
@@ -211,6 +208,7 @@ namespace Vindilog.Plugins
                 new LocalPluginContext<Entity>(serviceProvider);
 
             var context = localContext.PluginExecutionContext;
+            TraceCalcul.Contexte(localContext.TracingService, context);
             var service = localContext.OrganizationService;
 
             Entity target = Commun.GetTarget(context);
@@ -236,11 +234,14 @@ namespace Vindilog.Plugins
             );
 
             // 4. Calculer les montants selon la quantité.
-            CalculerTotauxBase(target);
-            CalculerPrixAppliques(target);
-            CalculerMarges(target);
-            InitialiserTaxe(service, target);
-            CalculerTaxeEtTTC(target);
+            TraceCalcul.DiagnosticLigne(localContext.TracingService, target, null);
+            TraceCalcul.Etape(localContext.TracingService, "VerifierDevise", target, () => VerifierDevise(service, target));
+            TraceCalcul.Etape(localContext.TracingService, "CalculerTotauxBase", target, () => CalculerTotauxBase(target));
+            TraceCalcul.Etape(localContext.TracingService, "CalculerPrixAppliques", target, () => CalculerPrixAppliques(target));
+            TracerIndicateurRemise(localContext.TracingService, target);
+            TraceCalcul.Etape(localContext.TracingService, "CalculerMarges", target, () => CalculerMarges(target));
+            TraceCalcul.Etape(localContext.TracingService, "InitialiserTaxe", target, () => InitialiserTaxe(service, target));
+            TraceCalcul.Etape(localContext.TracingService, "CalculerTaxeEtTTC", target, () => CalculerTaxeEtTTC(target));
         }
 
 
@@ -255,6 +256,7 @@ namespace Vindilog.Plugins
                 new LocalPluginContext<Entity>(serviceProvider);
 
             var context = localContext.PluginExecutionContext;
+            TraceCalcul.Contexte(localContext.TracingService, context);
             var service = localContext.OrganizationService;
 
             Entity target = Commun.GetTarget(context);
@@ -264,21 +266,18 @@ namespace Vindilog.Plugins
                 return;
 
             // 1. Récupérer les anciennes valeurs.
-            Entity preImage = Commun.GetPreImage(context);
-
-            if (preImage == null)
-            {
-                throw new InvalidPluginExecutionException(
-                    "La PreImage est manquante pour le calcul."
-                );
-            }
+            Entity preImage = LireEtatLigne(service, target,
+                Commun.GetPreImage(context), localContext.TracingService);
 
             // 2. Vérifier les données.
             ValiderDonnees(target, preImage);
 
             // 3. Si le produit a changé, réinitialiser
             // les prix unitaires depuis le catalogue.
-            if (target.Contains("vdl_produitid"))
+            var ancienProduit = preImage.GetAttributeValue<EntityReference>("vdl_produitid");
+            var nouveauProduit = target.Contains("vdl_produitid")
+                ? target.GetAttributeValue<EntityReference>("vdl_produitid") : ancienProduit;
+            if (ancienProduit == null || nouveauProduit.Id != ancienProduit.Id)
             {
                 EntityReference produitRef =
                     target.GetAttributeValue<EntityReference>(
@@ -292,14 +291,20 @@ namespace Vindilog.Plugins
                 );
             }
 
+            TraceCalcul.Etape(localContext.TracingService, "CompleterPrixUnitaires", target,
+                () => CompleterPrixUnitaires(service, target, preImage, nouveauProduit, localContext.TracingService));
+
             // 4. Recalculer les totaux.
+            TraceCalcul.DiagnosticLigne(localContext.TracingService, target, preImage);
+            TraceCalcul.Etape(localContext.TracingService, "VerifierDevise", target, () => VerifierDevise(service, target, preImage));
             // Les champs absents du Target sont lus
             // depuis la PreImage.
-            CalculerTotauxBase(target, preImage);
-            CalculerPrixAppliques(target, preImage);
-            CalculerMarges(target, preImage);
-            InitialiserTaxe(service, target);
-            CalculerTaxeEtTTC(target, preImage);
+            TraceCalcul.Etape(localContext.TracingService, "CalculerTotauxBase", target, () => CalculerTotauxBase(target, preImage));
+            TraceCalcul.Etape(localContext.TracingService, "CalculerPrixAppliques", target, () => CalculerPrixAppliques(target, preImage));
+            TracerIndicateurRemise(localContext.TracingService, target);
+            TraceCalcul.Etape(localContext.TracingService, "CalculerMarges", target, () => CalculerMarges(target, preImage));
+            TraceCalcul.Etape(localContext.TracingService, "InitialiserTaxe", target, () => InitialiserTaxe(service, target));
+            TraceCalcul.Etape(localContext.TracingService, "CalculerTaxeEtTTC", target, () => CalculerTaxeEtTTC(target, preImage));
         }
 
 
@@ -369,6 +374,8 @@ namespace Vindilog.Plugins
             Entity target,
             Entity preImage = null)
         {
+            // Indicateur dérivé, jamais une commande activant/désactivant la remise.
+            target["vdl_isremise"] = false;
             // 1. Récupérer la quantité.
             decimal? quantite = target.Contains("vdl_quantite")
                 ? target.GetAttributeValue<decimal?>("vdl_quantite")
@@ -379,6 +386,13 @@ namespace Vindilog.Plugins
             bool isRemiseEnPourcentage = target.Contains("vdl_isremiseen")
                 ? target.GetAttributeValue<bool>("vdl_isremiseen")
                 : preImage?.GetAttributeValue<bool>("vdl_isremiseen") ?? false;
+
+            string champSaisie = isRemiseEnPourcentage ? "vdl_remisepourcentage" : "vdl_remisevaleur";
+            decimal? saisie = target.Contains(champSaisie)
+                ? target.GetAttributeValue<decimal?>(champSaisie)
+                : preImage?.GetAttributeValue<decimal?>(champSaisie);
+            if (saisie < 0m || (isRemiseEnPourcentage && saisie > 100m))
+                throw new InvalidPluginExecutionException("La remise doit être positive et son pourcentage ne peut pas dépasser 100.");
 
             // 3. Sans quantité, les calculs sont impossibles.
             if (!quantite.HasValue || quantite.Value == 0m)
@@ -468,6 +482,8 @@ namespace Vindilog.Plugins
 
                 target["vdl_prixbaseglobalhtaffecte"] =
                     new Money(prixAppliques.TotalAppliqueHT);
+                target["vdl_isremise"] =
+                    prixCatalogue.Value > prixAppliques.TotalAppliqueHT;
             }
             catch (ArgumentException ex)
             {
@@ -482,6 +498,14 @@ namespace Vindilog.Plugins
         // =====================================================
         // 8. EFFACEMENT DES MONTANTS CALCULÉS
         // =====================================================
+
+        private static void TracerIndicateurRemise(ITracingService trace, Entity target)
+        {
+            trace?.Trace("[RemiseLigne] vdl_isremise={0}; HT catalogue={1}; HT applique={2}. Valeur affectee au Target PreOperation; remise globale exclue.",
+                target.GetAttributeValue<bool>("vdl_isremise"),
+                TraceCalcul.Valeur(target.GetAttributeValue<Money>("vdl_prixbaseglobalht")),
+                TraceCalcul.Valeur(target.GetAttributeValue<Money>("vdl_prixbaseglobalhtaffecte")));
+        }
 
         private void EffacerTotauxBase(Entity target)
         {
@@ -662,13 +686,122 @@ namespace Vindilog.Plugins
             var localContext =
                 new LocalPluginContext<Entity>(serviceProvider);
 
-            Commun.CalculerTotauxParent(
-                service: localContext.OrganizationService,
-                context: localContext.PluginExecutionContext,
-                parentLogicalName: EntityNames.Devis,
-                childLogicalName: EntityNames.ProduitDevis,
-                parentLookupName: "vdl_devisid"
-            );
+            var context = localContext.PluginExecutionContext;
+            TraceCalcul.Contexte(localContext.TracingService, context);
+            var service = localContext.OrganizationService;
+            var parents = new HashSet<Guid>();
+            localContext.Trace("[Consolidation] DEBUT UpdateParentTotals (PostOperation).");
+            var preImage = Commun.GetPreImage(context);
+            var target = Commun.GetTarget(context);
+            if (context.MessageName == MessageNames.Update || context.MessageName == MessageNames.Delete)
+            {
+                if (preImage == null)
+                {
+                    localContext.Trace("[Consolidation] ARRET : PreImage 'Image' absente.");
+                    throw new InvalidPluginExecutionException("La PreImage 'Image' est requise pour consolider les devis.");
+                }
+                localContext.Trace("[Consolidation] Ancien parent (PreImage)=" +
+                    (preImage.Contains("vdl_devisid") ? TraceCalcul.Valeur(preImage["vdl_devisid"]) : "ABSENT (colonne omise ou ancien parent vide)"));
+                AjouterParent(parents, preImage.GetAttributeValue<EntityReference>("vdl_devisid"));
+            }
+            if (context.MessageName != MessageNames.Delete)
+            {
+                // Une valeur explicitement vidée ne doit pas être remplacée par l'ancienne.
+                EntityReference parent;
+                if (target != null && target.Contains("vdl_devisid"))
+                {
+                    parent = target.GetAttributeValue<EntityReference>("vdl_devisid");
+                    localContext.Trace("[Consolidation] Parent courant (Target)=" + TraceCalcul.Valeur(parent));
+                }
+                else
+                {
+                    localContext.Trace("[Consolidation] Lecture du parent courant sur la ligne enregistrée.");
+                    var ligne = service.Retrieve(EntityNames.ProduitDevis, context.PrimaryEntityId,
+                        new ColumnSet("vdl_devisid"));
+                    parent = ligne.GetAttributeValue<EntityReference>("vdl_devisid");
+                    localContext.Trace("[Consolidation] Parent courant (base)=" + TraceCalcul.Valeur(parent));
+                }
+                AjouterParent(parents, parent);
+            }
+            // Ordre stable lorsque deux devis sont concernés.
+            var ids = new List<Guid>(parents);
+            ids.Sort();
+            localContext.Trace("[Consolidation] Parents concernés : " + string.Join(",", ids));
+            if (ids.Count == 0)
+                localContext.Trace("[Consolidation] AUCUNE ECRITURE : aucun devis parent identifié.");
+            foreach (var id in ids) Devis.Recalculer(service, id, localContext.TracingService);
+            localContext.Trace("[Consolidation] FIN UpdateParentTotals.");
+        }
+
+        private static void AjouterParent(HashSet<Guid> parents, EntityReference parent)
+        {
+            if (parent == null) return;
+            if (parent.LogicalName != EntityNames.Devis || parent.Id == Guid.Empty)
+                throw new InvalidPluginExecutionException("La référence du devis est invalide.");
+            parents.Add(parent.Id);
+        }
+
+        private static readonly string[] ChampsEtatLigne = {
+            "vdl_produitid", "vdl_devisid", "transactioncurrencyid", "vdl_quantite",
+            "vdl_coutrevientunitaire", "vdl_prixbaseht", "vdl_isremiseen",
+            "vdl_remisepourcentage", "vdl_remisevaleur", "vdl_codetaxeid", "vdl_tauxtaxeapplique"
+        };
+
+        private static Entity LireEtatLigne(IOrganizationService service, Entity target,
+            Entity image, ITracingService trace)
+        {
+            // Une colonne absente d'une image ne prouve pas qu'elle est vide en base.
+            // Lire les données persistées avant toute décision d'initialisation/effacement.
+            if (image != null && ChampsEtatLigne.All(image.Contains)) return image;
+            trace?.Trace("[Initialisation] Image absente/incomplète : lecture de la ligne {0} en base.", target.Id);
+            return service.Retrieve(EntityNames.ProduitDevis, target.Id, new ColumnSet(ChampsEtatLigne));
+        }
+
+        private static void CompleterPrixUnitaires(IOrganizationService service, Entity target,
+            Entity etat, EntityReference produit, ITracingService trace)
+        {
+            var manquants = new Dictionary<string, string>();
+            foreach (var correspondance in ChampsProduitDevis)
+            {
+                string champ = correspondance.Value;
+                var fourni = target.GetAttributeValue<Money>(champ);
+                if (fourni != null) continue;
+                var conserve = etat.GetAttributeValue<Money>(champ);
+                if (conserve != null)
+                {
+                    // Ces prix sont des copies serveur : un NULL de l'UX ne doit pas les effacer.
+                    if (target.Contains(champ))
+                    {
+                        target[champ] = new Money(conserve.Value);
+                        trace?.Trace("[Initialisation] {0}: NULL reçu ignoré, prix enregistré conservé.", champ);
+                    }
+                }
+                else manquants.Add(correspondance.Key, champ);
+            }
+            if (manquants.Count == 0) return;
+            trace?.Trace("[Initialisation] Produit {0}: copie des seuls prix manquants [{1}].",
+                produit.Id, string.Join(",", manquants.Values));
+            // Reprendre le mapping historique Produit -> ProduitDevis, sans écraser un prix existant.
+            // Si le catalogue est incomplet, Appliquer lève une erreur au lieu d'enregistrer des totaux vides.
+            InitialisationProduit.Appliquer(service, target, produit, manquants);
+        }
+
+        private static void VerifierDevise(IOrganizationService service, Entity target, Entity preImage = null)
+        {
+            var parent = target.Contains("vdl_devisid")
+                ? target.GetAttributeValue<EntityReference>("vdl_devisid")
+                : preImage?.GetAttributeValue<EntityReference>("vdl_devisid");
+            if (parent == null) return;
+            if (parent.LogicalName != EntityNames.Devis)
+                throw new InvalidPluginExecutionException("La référence du devis est invalide.");
+            var devis = service.Retrieve(EntityNames.Devis, parent.Id, new ColumnSet("transactioncurrencyid"));
+            var deviseParent = devis.GetAttributeValue<EntityReference>("transactioncurrencyid");
+            var deviseLigne = target.Contains("transactioncurrencyid")
+                ? target.GetAttributeValue<EntityReference>("transactioncurrencyid")
+                : preImage?.GetAttributeValue<EntityReference>("transactioncurrencyid");
+            if (deviseParent == null || (deviseLigne != null && deviseLigne.Id != deviseParent.Id))
+                throw new InvalidPluginExecutionException("La devise de la ligne doit correspondre à celle du devis.");
+            target["transactioncurrencyid"] = deviseParent;
         }
     }
 }
