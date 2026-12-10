@@ -50,3 +50,18 @@ jobs:
           path: Vindilog_ALM_Lab.zip
           if-no-files-found: error
 
+      - name: Decompresser la solution Vindilog ALM
+        uses: microsoft/powerplatform-actions/unpack-solution@v1
+        with:
+          solution-file: Vindilog_ALM_Lab.zip
+          solution-folder: alm-lab/source
+          solution-type: Unmanaged
+
+      - name: Conserver les fichiers sources
+        uses: actions/upload-artifact@v4
+        with:
+          name: Vindilog-ALM-Lab-sources
+          path: alm-lab/source/
+          if-no-files-found: error
+
+
