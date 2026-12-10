@@ -14,6 +14,10 @@ jobs:
     environment: vindilog-test
 
     steps:
+     
+      - name: Recuperer les fichiers du depot Git
+        uses: actions/checkout@v4
+
       - name: Installer Power Platform CLI
         uses: microsoft/powerplatform-actions/actions-install@v1
         with:
@@ -64,4 +68,18 @@ jobs:
           path: alm-lab/source/
           if-no-files-found: error
 
+      
+      - name: Reconstruire la solution depuis Git
+        uses: microsoft/powerplatform-actions/pack-solution@v1
+        with:
+          solution-folder: alm-lab/source
+          solution-file: Vindilog_ALM_Lab_Rebuilt.zip
+          solution-type: Unmanaged
+
+      - name: Conserver le ZIP reconstruit
+        uses: actions/upload-artifact@v4
+        with:
+          name: Vindilog-ALM-Lab-Rebuilt
+          path: Vindilog_ALM_Lab_Rebuilt.zip
+          if-no-files-found: error
 
