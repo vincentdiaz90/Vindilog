@@ -73,6 +73,23 @@ jobs:
           solution-output-file: Vindilog_ALM_Lab.zip
           managed: false
 
+      - name: Exporter la solution geree depuis DEV
+        uses: microsoft/powerplatform-actions/export-solution@v1
+        with:
+          environment-url: https://vincent-ai-dev.crm5.dynamics.com/
+          app-id: f7203e38-21a2-4c7b-b97a-6ce95ee08f73
+          tenant-id: 36182359-7f4f-4a8d-91fb-4d3362c04c77
+          solution-name: vdl_ALMLab
+          solution-output-file: Vindilog_ALM_Lab_Managed.zip
+          managed: true
+
+      - name: Conserver le package gere
+        uses: actions/upload-artifact@v4
+        with:
+          name: Vindilog-ALM-Lab-Managed
+          path: Vindilog_ALM_Lab_Managed.zip
+          if-no-files-found: error
+
       - name: Conserver le ZIP comme artefact
         uses: actions/upload-artifact@v4
         with:
