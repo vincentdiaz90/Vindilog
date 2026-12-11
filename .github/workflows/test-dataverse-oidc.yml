@@ -61,7 +61,6 @@ jobs:
             --solution-version "$VERSION"
 
           pac auth clear
-
    
       - name: Exporter Vindilog ALM Lab depuis DEV
         uses: microsoft/powerplatform-actions/export-solution@v1
@@ -89,6 +88,18 @@ jobs:
           name: Vindilog-ALM-Lab-Managed
           path: Vindilog_ALM_Lab_Managed.zip
           if-no-files-found: error
+
+      - name: Deployer la solution geree dans TEST
+        uses: microsoft/powerplatform-actions/import-solution@v1
+        with:
+          environment-url: https://org3a97de12.crm5.dynamics.com/
+          app-id: f7203e38-21a2-4c7b-b97a-6ce95ee08f73
+          tenant-id: 36182359-7f4f-4a8d-91fb-4d3362c04c77
+          solution-file: Vindilog_ALM_Lab_Managed.zip
+          stage-and-upgrade: true
+          skip-lower-version: true
+          run-asynchronously: true
+          max-async-wait-time: 30
 
       - name: Conserver le ZIP comme artefact
         uses: actions/upload-artifact@v4
