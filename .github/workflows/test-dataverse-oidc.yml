@@ -36,6 +36,27 @@ jobs:
           environment-url: https://vincent-ai-dev.crm5.dynamics.com/
           app-id: f7203e38-21a2-4c7b-b97a-6ce95ee08f73
           tenant-id: 36182359-7f4f-4a8d-91fb-4d3362c04c77
+
+      
+      - name: Mettre a jour automatiquement la version DEV
+        shell: bash
+        run: |
+          pac auth create \
+            --environment "https://vincent-ai-dev.crm5.dynamics.com/" \
+            --applicationId "f7203e38-21a2-4c7b-b97a-6ce95ee08f73" \
+            --tenant "36182359-7f4f-4a8d-91fb-4d3362c04c77" \
+            --githubFederated
+
+          VERSION="1.0.0.${{ github.run_number }}"
+
+          echo "Nouvelle version : $VERSION"
+
+          pac solution online-version \
+            --solution-name "vdl_ALMLab" \
+            --solution-version "$VERSION"
+
+          pac auth clear
+
    
       - name: Exporter Vindilog ALM Lab depuis DEV
         uses: microsoft/powerplatform-actions/export-solution@v1
