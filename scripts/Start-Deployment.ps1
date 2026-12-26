@@ -28,7 +28,7 @@ do {
     try {
         $task = $Action
         if ($interactive) {
-            Write-Host "`nPower Platform · $repo · main`n1. Exporter`n2. Déployer un artefact`n3. Exporter puis déployer`n4. Historique`n5. Diagnostic en lecture seule`n6. Configurer les connexions et variables`n0. Quitter"
+            Write-Host "`nPower Platform · $repo · main`n1. Exporter et créer un artefact`n2. Déployer un artefact`n3. Exporter puis choisir l’artefact à déployer`n4. Historique`n5. Diagnostic en lecture seule`n6. Configurer les connexions et variables`n0. Quitter"
             $answer = Read-Host 'Choix'
             if ($answer -eq '0') { break }
             $task = @{'1'='Export';'2'='Deploy';'3'='Both';'4'='History';'5'='Inspect';'6'='Configure'}[$answer]
@@ -72,19 +72,24 @@ do {
         }
         Write-Host 'Recherche des exports réussis sur main…'
         $items = @(Get-DeploymentArtifacts $exportRun | Where-Object {
-            (!$Solution -or $_.Solution -ceq $Solution) -and (!$ArtifactId -or $_.Id -eq $ArtifactId)
+            (!$Solution -or $_.Solution -ceq $Solution) -and ($exportRun -or !$ArtifactId -or $_.Id -eq $ArtifactId)
         })
         if ($exportRun -or $ArtifactId) {
             if ($items.Count -ne 1) { throw 'Artefact absent ou ambigu.' }
             $artifact = $items[0]
+            if ($exportRun) {
+                if ($artifact.Solution -cne $chosen.Name) { throw 'Solution exportée inattendue.' }
+                $artifact = Select-ExportArtifact $artifact
+                if (!$artifact) { Write-Host 'Déploiement annulé. Le nouvel artefact reste sur GitHub.'; continue }
+            }
         } else { $artifact = Select-DeploymentItem $items 'Artefact' }
-        Write-Host $artifact.Label
+        Write-Host "Artefact sélectionné : $($artifact.Label)"
         $destinations = @(Get-DeploymentEnvironments $inventory targets $config -ExcludeUrl $artifact.SourceUrl)
         if (!$destinations.Count) { throw "Aucune destination autorisée distincte de la source de cet artefact." }
         if ($Targets) {
             $selected = @($destinations | Where-Object Alias -in $Targets)
             if ($selected.Count -ne $Targets.Count) { throw 'Cible inconnue, répétée ou inaccessible.' }
-        } else { $selected = @(Select-DeploymentItem $destinations 'Cibles séparées par des virgules' -Multiple) }
+        } else { $selected = @(Select-DeploymentItem $destinations 'Numéro de destination (plusieurs numéros possibles, séparés par des virgules)' -Multiple) }
         $template = Get-DeploymentTemplate $artifact
         Invoke-DeploymentTargets $selected $artifact $template $task
     } catch {

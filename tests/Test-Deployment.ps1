@@ -25,13 +25,34 @@ Assert-Refused { & "$root/Select-Environment.ps1" sources 'https://org.crm.dynam
     $repo = 'example/project'
     function Invoke-GitHub {
         if ($args[1] -like '*/artifacts?*') {
-            return '[{"artifacts":[{"name":"Lab-managed-1.0.0.2-5-1-from-unknown.crm5.dynamics.com","workflow_run":{"id":1,"head_branch":"main","head_sha":"abc"}},{"name":"Lab-managed-1.0.0.2-4-1","workflow_run":{"id":1,"head_branch":"main","head_sha":"abc"}}]}]'
+            return '[{"artifacts":[{"created_at":"2026-01-01T00:00:00Z","name":"Lab-managed-1.0.0.2-5-1-from-unknown.crm5.dynamics.com","workflow_run":{"id":1,"head_branch":"main","head_sha":"abc"}},{"created_at":"2026-01-01T00:00:00Z","name":"Lab-managed-1.0.0.2-4-1","workflow_run":{"id":1,"head_branch":"main","head_sha":"abc"}}]}]'
         }
         if ($args[1] -like '*/workflows/*') { return 7 }
         return '{"workflow_id":7,"event":"workflow_dispatch","conclusion":"success","head_branch":"main","head_repository":{"full_name":"example/project"},"head_sha":"abc"}'
     }
     $items = @(Get-DeploymentArtifacts)
     Assert-Deployment ($items.Count -eq 2 -and $items[0].SourceUrl -eq $sources[1].Url -and !$items[1].SourceUrl) 'provenance et anciens artefacts'
+}
+& {
+    $new = @{Solution='Lab'; Id=50; CreatedAt=5; Label='Lab #50'}
+    function Get-DeploymentArtifacts {
+        $new
+        @{Solution='Other'; Id=20; CreatedAt=2}
+        @{Solution='Lab'; Id=60; CreatedAt=6}
+        @{Solution='Lab'; Id=30; CreatedAt=3; Label='Lab #30'}
+        @{Solution='Lab'; Id=40; CreatedAt=4; Label='Lab #40'}
+    }
+    $answers = [Collections.Generic.Queue[string]]::new()
+    function Read-Host { $answers.Dequeue() }
+    foreach ($reply in '', 'o', 'n', '2', '0') { $answers.Enqueue($reply) }
+    Assert-Deployment ((Select-ExportArtifact $new).Id -eq 50) 'Entrée conserve le nouvel artefact'
+    Assert-Deployment ((Select-ExportArtifact $new).Id -eq 50) 'confirmation explicite'
+    Assert-Deployment ((Select-ExportArtifact $new).Id -eq 30) 'sélection du deuxième export précédent'
+    Assert-Deployment ($null -eq (Select-ExportArtifact $new)) 'annulation'
+    function Get-DeploymentArtifacts { $new }
+    $answers.Enqueue('N')
+    $answers.Enqueue('0')
+    Assert-Deployment ($null -eq (Select-ExportArtifact $new)) 'aucun historique sans choix implicite'
 }
 $solutions = @(Get-DeploymentSolutions @('Default Solution par défaut 1.0 False','Lab Solution de test 1.0.0.2 False','CRM Mon CRM 2.0.0.0 True'))
 Assert-Deployment ($solutions.Count -eq 2 -and $solutions[1].Managed -and !$solutions[0].Managed) 'lecture PAC'

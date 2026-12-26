@@ -10,7 +10,7 @@ Le menu propose une connexion GitHub si nécessaire. Si la découverte PAC écho
 |---|---|
 | 1 | Choisir une source et une solution non gérée. Après confirmation, compléter ses dépendances dans DEV, exporter le ZIP Managed et suivre le job. |
 | 2 | Choisir un export réussi et non expiré sur main. Sélectionner une ou plusieurs cibles par numéro, séparées par des virgules. |
-| 3 | Enchaîner les deux opérations en utilisant uniquement l’artefact du nouvel export. |
+| 3 | Exporter puis appuyer sur Entrée ou O pour conserver le nouvel artefact. N liste les exports précédents réussis et non expirés de la même solution, du plus récent au plus ancien. Saisir leur numéro avant de choisir les destinations. 0 annule le déploiement et conserve le nouvel export sur GitHub. |
 | 4 | Afficher les quinze dernières exécutions sur main et leurs liens. |
 | 5 | Diagnostiquer en lecture seule les solutions, la version cible, les références visibles et les variables requises. |
 | 6 | Préparer les paramètres pour un artefact et ses destinations sans importer. |

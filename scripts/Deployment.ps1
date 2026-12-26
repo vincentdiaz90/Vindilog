@@ -79,8 +79,32 @@ function Get-DeploymentArtifacts([long]$RunId=0) {
                 $run.conclusion -ne 'success' -or $run.head_repository.full_name -ne $repo -or
                 $run.head_branch -ne 'main' -or $run.head_sha -ne $item.workflow_run.head_sha) { continue }
             [pscustomobject]@{Label="$($item.name)  #$($item.id)  $($item.created_at)"; Name=$item.name
-                SourceUrl=$sourceUrl; Solution=$solutionName; Version=$version; Id=$item.id; Run=$id}
+                CreatedAt=[datetimeoffset]$item.created_at; SourceUrl=$sourceUrl; Solution=$solutionName; Version=$version; Id=$item.id; Run=$id}
         }
+    }
+}
+
+function Select-ExportArtifact($NewArtifact) {
+    Write-Host "`nArtefact créé sur GitHub Actions"
+    Write-Host $NewArtifact.Label
+    while ($true) {
+        $answer = ([string](Read-Host 'Utiliser cet artefact ? [Entrée/O] Oui, [N] choisir un ancien export, [0] annuler')).Trim()
+        if ($answer -in '', 'O') { return $NewArtifact }
+        if ($answer -eq '0') { return }
+        if ($answer -ne 'N') { Write-Host 'Réponses possibles : Entrée, O, N ou 0.'; continue }
+
+        Write-Host "Recherche des exports précédents de $($NewArtifact.Solution) sur main…"
+        $older = @(Get-DeploymentArtifacts | Where-Object {
+            $_.Solution -ceq $NewArtifact.Solution -and $_.Id -ne $NewArtifact.Id -and
+            ($_.CreatedAt -lt $NewArtifact.CreatedAt -or
+                ($_.CreatedAt -eq $NewArtifact.CreatedAt -and [long]$_.Id -lt [long]$NewArtifact.Id))
+        } | Sort-Object CreatedAt, Id -Descending)
+        if (!$older.Count) {
+            Write-Host 'Aucun export précédent valide et non expiré pour cette solution.'
+            continue
+        }
+        Write-Host 'Une cible qui possède déjà une version plus récente refusera cet import.'
+        return Select-DeploymentItem $older 'Numéro du paquet à déployer'
     }
 }
 
