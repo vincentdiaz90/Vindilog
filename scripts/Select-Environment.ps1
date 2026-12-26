@@ -1,10 +1,10 @@
-param(
+﻿param(
     [Parameter(Mandatory)][ValidateSet('sources','targets')][string]$Group,
     [Parameter(Mandatory)][string]$AliasName,
     [Parameter(Mandatory)][ValidatePattern('\A[A-Za-z0-9_]+\z')][string]$Solution
 )
 $ErrorActionPreference = 'Stop'
-$config = Get-Content "$PSScriptRoot/environments.json" -Raw | ConvertFrom-Json -AsHashtable
+$config = & "$PSScriptRoot/Get-DeploymentConfig.ps1"
 $url = $config[$Group][$AliasName]
 if ($AliasName -cnotmatch '\A[a-z][a-z0-9_]*\z' -or $url -cnotmatch '\Ahttps://[a-z0-9-]+\.crm[0-9]*\.dynamics\.com\z') {
     throw "Environnement invalide ou non autorise dans $Group."

@@ -1,6 +1,6 @@
 # Vindilog · Déployer une solution Power Platform
 
-Depuis la racine du clone GitHub, ouvrir PowerShell 7 et lancer `./scripts/Start-Deployment.ps1`. Utiliser Git, GitHub CLI récent (testé avec 2.108.0) et Power Platform CLI (testé avec 1.47.1 en français). Le menu utilise le dépôt origin et les workflows publiés sur main. Les modifications locales ne sont pas exportées depuis Git. La solution est lue dans Dataverse.
+Depuis la racine du clone GitHub, ouvrir Windows PowerShell 5.1 ou PowerShell 7 et lancer `./scripts/Start-Deployment.ps1`. Utiliser Git, GitHub CLI récent (testé avec 2.108.0) et Power Platform CLI (testé avec 1.47.1 en français). Le menu utilise le dépôt origin et les workflows publiés sur main. Les modifications locales ne sont pas exportées depuis Git. La solution est lue dans Dataverse.
 
 ## Premier lancement
 

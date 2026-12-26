@@ -22,7 +22,7 @@ Assert-Deployment ($solutions.Count -eq 2 -and $solutions[1].Managed -and !$solu
 $lines = @('abc Mon compte /providers/Microsoft.PowerApps/apis/shared_mail Connected','def Autre shared_mail Error','ghi Un autre shared_other Connected')
 $connections = @(Get-ConnectorChoices $lines 'shared_mail')
 Assert-Deployment ($connections.Count -eq 1 -and $connections[0].Id -eq 'abc') 'correspondance connecteurs'
-function Read-Host { 'O' }
+function Read-Host { if ('-AsSecureString' -in $args) { return ConvertTo-SecureString 'O' -AsPlainText -Force }; 'O' }
 function Invoke-PowerPlatform { if ($args[0] -eq 'connection') { $lines } }
 function Invoke-GitHub {
     if ($args[0] -eq 'workflow') { return 'https://github.com/example/project/actions/runs/123' }

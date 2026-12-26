@@ -1,4 +1,4 @@
-#requires -Version 7.0
+﻿#requires -Version 5.1
 [CmdletBinding()]
 param(
     [ValidateSet('Menu','Export','Deploy','Both','History','Inspect','Configure')][string]$Action='Menu',
@@ -17,7 +17,7 @@ if ($origin -notmatch '^(https://github\.com/|git@github\.com:)([\w.-]+/[\w.-]+?
     throw 'Une origine GitHub est nécessaire.'
 }
 $repo = $Matches[2]
-$config = Get-Content "$PSScriptRoot/environments.json" -Raw | ConvertFrom-Json -AsHashtable
+$config = & "$PSScriptRoot/Get-DeploymentConfig.ps1"
 & $gh auth status --hostname github.com *> $null
 if ($LASTEXITCODE) {
     & $gh auth login --hostname github.com --web

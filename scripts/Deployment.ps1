@@ -1,4 +1,4 @@
-# Fonctions communes au menu et aux tests hors ligne.
+﻿# Fonctions communes au menu et aux tests hors ligne.
 function Invoke-GitHub {
     $result = & $gh @args
     if ($LASTEXITCODE) { throw "GitHub CLI a échoué ($($args[0]) $($args[1])). Vérifiez vos droits." }
@@ -112,7 +112,7 @@ function Get-DeploymentTemplate($Artifact) {
         & "$PSScriptRoot/Test-SolutionArchive.ps1" -Path $zip -SolutionName $Artifact.Solution
         $file = Join-Path $folder 'settings.json'
         $null = Invoke-PowerPlatform solution create-settings --solution-zip $zip --settings-file $file
-        Get-Content -Raw -LiteralPath $file | ConvertFrom-Json
+        Get-Content -Encoding UTF8 -Raw -LiteralPath $file | ConvertFrom-Json
     } finally {
         Remove-Item -LiteralPath $folder -Recurse -Force
     }
@@ -171,12 +171,13 @@ function Set-DeploymentParameters($Target, $Artifact, $Template, [switch]$Inspec
         $ref | Add-Member -NotePropertyName ConnectionId -NotePropertyValue $selected.Id -Force
     }
     foreach ($v in $vars) {
-        $v | Add-Member -NotePropertyName Value -NotePropertyValue (Read-Host "Valeur cible de $($v.SchemaName)" -MaskInput) -Force
+        $v | Add-Member -NotePropertyName Value -NotePropertyValue ([Net.NetworkCredential]::new("", (Read-Host "Valeur cible de $($v.SchemaName)" -AsSecureString)).Password) -Force
         if ([string]::IsNullOrEmpty($v.Value)) { throw 'Valeur vide, configuration annulée.' }
     }
     if ((Read-Host "Créer ou remplacer le secret $secret dans vindilog-test pour les prochains imports ? (O/N)") -ne 'O') {
         throw 'Enregistrement annulé.'
     }
+    $OutputEncoding = [Text.UTF8Encoding]::new($false)
     $settings | ConvertTo-Json -Depth 20 -Compress | & $gh secret set $secret -R $repo --env vindilog-test
     if ($LASTEXITCODE) { throw 'Échec pendant la sauvegarde des paramètres.' }
     'required'
