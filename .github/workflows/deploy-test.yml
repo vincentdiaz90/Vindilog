@@ -59,11 +59,17 @@ jobs:
           run-id: ${{ steps.artifact.outputs.run_id }}
           github-token: ${{ github.token }}
           path: artifacts
+          merge-multiple: true
 
       - name: Installer Power Platform CLI
         uses: microsoft/powerplatform-actions/actions-install@v1
         with:
           add-tools-to-path: true
+
+      - name: Verifier le package telecharge
+        run: |
+          find artifacts -type f
+          test -f artifacts/VincentAiTest_managed.zip
 
       - name: Importer dans TEST
         uses: microsoft/powerplatform-actions/import-solution@v1
