@@ -1,0 +1,68 @@
+
+name: Vindilog - Test OIDC Dataverse
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  test-dataverse:
+    runs-on: ubuntu-latest
+    environment: vindilog-test
+
+    steps:   
+      - name: Installer Power Platform CLI
+        uses: microsoft/powerplatform-actions/actions-install@v1
+        with:
+          add-tools-to-path: true
+
+
+      - name: Verifier la connexion Dataverse
+        uses: microsoft/powerplatform-actions/who-am-i@v1
+        with:
+          environment-url: https://org3a97de12.crm5.dynamics.com/
+          app-id: f7203e38-21a2-4c7b-b97a-6ce95ee08f73
+          tenant-id: 36182359-7f4f-4a8d-91fb-4d3362c04c77
+          
+      - name: Verifier la connexion DEV
+        uses: microsoft/powerplatform-actions/who-am-i@v1
+        with:
+          environment-url: https://vincent-ai-dev.crm5.dynamics.com/
+          app-id: f7203e38-21a2-4c7b-b97a-6ce95ee08f73
+          tenant-id: 36182359-7f4f-4a8d-91fb-4d3362c04c77
+   
+      - name: Exporter Vindilog ALM Lab depuis DEV
+        uses: microsoft/powerplatform-actions/export-solution@v1
+        with:
+          environment-url: https://vincent-ai-dev.crm5.dynamics.com/
+          app-id: f7203e38-21a2-4c7b-b97a-6ce95ee08f73
+          tenant-id: 36182359-7f4f-4a8d-91fb-4d3362c04c77
+          solution-name: vdl_ALMLab
+          solution-output-file: Vindilog_ALM_Lab.zip
+          managed: false
+
+      - name: Conserver le ZIP comme artefact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Vindilog-ALM-Lab-unmanaged
+          path: Vindilog_ALM_Lab.zip
+          if-no-files-found: error
+
+      - name: Decompresser la solution Vindilog ALM
+        uses: microsoft/powerplatform-actions/unpack-solution@v1
+        with:
+          solution-file: Vindilog_ALM_Lab.zip
+          solution-folder: alm-lab/source
+          solution-type: Unmanaged
+
+      - name: Conserver les fichiers sources
+        uses: actions/upload-artifact@v4
+        with:
+          name: Vindilog-ALM-Lab-sources
+          path: alm-lab/source/
+          if-no-files-found: error
+
+
