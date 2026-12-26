@@ -49,16 +49,24 @@ do {
         $exportRun = 0
         if ($task -in 'Export','Both','Inspect') {
             $sources = @(Get-DeploymentEnvironments $inventory sources $config)
-            $from = if ($Source) { $sources | Where-Object Alias -eq $Source } else { Select-DeploymentItem $sources 'Source' }
+            if ($Source) {
+                $found = @($sources | Where-Object { $_.Id -eq $Source -or $_.Url -eq $Source.TrimEnd('/') -or $_.Name -eq $Source })
+                if ($found.Count -ne 1) { throw 'Source absente ou ambiguë. Utilisez son URL ou son identifiant PAC.' }
+                $from = $found[0]
+            } else { $from = Select-DeploymentItem $sources 'Source' }
             if (!$from) { throw 'Source inaccessible ou non autorisée.' }
             $available = @(Get-DeploymentSolutions (Invoke-PowerPlatform solution list --environment $from.Url) | Where-Object { !$_.Managed })
             if ($Solution) { $available = @($available | Where-Object Name -ceq $Solution) }
+            if (!$available.Count) {
+                Write-Host "Aucune solution personnalisée non gérée correspondant à la sélection dans $($from.Name)."
+                if ($task -ne 'Inspect') { continue }
+            }
             if ($task -eq 'Inspect') {
                 $available.Label | Write-Host
             } else {
                 $chosen = if ($Solution -and $available.Count -eq 1) { $available[0] } else { Select-DeploymentItem $available 'Solution non gérée' }
                 if ((Read-Host "Compléter les dépendances dans $($from.Label) et exporter $($chosen.Name) ? (O/N)") -ne 'O') { continue }
-                $exportRun = Start-DeploymentRun export-vindilog.yml @{source=$from.Alias;solution=$chosen.Name}
+                $exportRun = Start-DeploymentRun export-vindilog.yml @{source=$from.Url;solution=$chosen.Name}
                 if ($task -eq 'Export') { continue }
             }
         }
@@ -71,7 +79,8 @@ do {
             $artifact = $items[0]
         } else { $artifact = Select-DeploymentItem $items 'Artefact' }
         Write-Host $artifact.Label
-        $destinations = @(Get-DeploymentEnvironments $inventory targets $config)
+        $destinations = @(Get-DeploymentEnvironments $inventory targets $config -ExcludeUrl $artifact.SourceUrl)
+        if (!$destinations.Count) { throw "Aucune destination autorisée distincte de la source de cet artefact." }
         if ($Targets) {
             $selected = @($destinations | Where-Object Alias -in $Targets)
             if ($selected.Count -ne $Targets.Count) { throw 'Cible inconnue, répétée ou inaccessible.' }

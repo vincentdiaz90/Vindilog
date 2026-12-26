@@ -67,7 +67,8 @@ jobs:
 
           echo "$metadata" | jq -e '
             .expired == false and
-            (.name | startswith("${{ steps.config.outputs.solution }}-managed-"))
+            (.name | startswith("${{ steps.config.outputs.solution }}-managed-")) and
+            (.name | endswith("-from-${{ steps.config.outputs.hostName }}") | not)
           ' > /dev/null
 
           run_id=$(echo "$metadata" | jq -r '.workflow_run.id')

@@ -5,7 +5,7 @@ name: Vindilog - Export solution
     inputs:
       source:
         type: string
-        default: dev
+        description: URL HTTPS Dataverse de la source
         required: true
       solution:
         type: string
@@ -17,9 +17,9 @@ permissions:
   id-token: write
   contents: read
 
-# Eviter deux resolutions/export simultanes de la meme solution DEV.
+# Eviter deux resolutions/export simultanes de la meme source.
 concurrency:
-  group: vindilog-dev-export
+  group: vindilog-export-${{ inputs.source }}
   cancel-in-progress: false
 
 jobs:
@@ -100,7 +100,7 @@ jobs:
       - name: Stocker le package
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ steps.config.outputs.solution }}-managed-${{ steps.version.outputs.version }}-${{ github.run_number }}-${{ github.run_attempt }}
+          name: ${{ steps.config.outputs.solution }}-managed-${{ steps.version.outputs.version }}-${{ github.run_number }}-${{ github.run_attempt }}-from-${{ steps.config.outputs.hostName }}
           path: ${{ steps.config.outputs.solution }}_managed.zip
           retention-days: 90
           if-no-files-found: error

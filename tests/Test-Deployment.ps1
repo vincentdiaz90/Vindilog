@@ -17,6 +17,22 @@ $inventory = @("*     Test Client 12345678-1234-1234-1234-123456789abc $($config
     "      Inconnu 12345678-1234-1234-1234-123456789abc https://unknown.crm5.dynamics.com/")
 $targets = @(Get-DeploymentEnvironments $inventory targets $config)
 Assert-Deployment ($targets.Count -eq 1 -and $targets[0].Alias -eq 'test') 'filtre des environnements'
+$sources = @(Get-DeploymentEnvironments ($inventory + $inventory) sources $config)
+Assert-Deployment ($sources.Count -eq 2 -and $sources[1].Url -eq 'https://unknown.crm5.dynamics.com') 'découverte dynamique et déduplication'
+Assert-Deployment (@(Get-DeploymentEnvironments $inventory targets $config -ExcludeUrl $sources[0].Url).Count -eq 0) 'exclusion de la source'
+Assert-Refused { & "$root/Select-Environment.ps1" sources 'https://org.crm.dynamics.com.example.org' Lab } 'non autorise'
+& {
+    $repo = 'example/project'
+    function Invoke-GitHub {
+        if ($args[1] -like '*/artifacts?*') {
+            return '[{"artifacts":[{"name":"Lab-managed-1.0.0.2-5-1-from-unknown.crm5.dynamics.com","workflow_run":{"id":1,"head_branch":"main","head_sha":"abc"}},{"name":"Lab-managed-1.0.0.2-4-1","workflow_run":{"id":1,"head_branch":"main","head_sha":"abc"}}]}]'
+        }
+        if ($args[1] -like '*/workflows/*') { return 7 }
+        return '{"workflow_id":7,"event":"workflow_dispatch","conclusion":"success","head_branch":"main","head_repository":{"full_name":"example/project"},"head_sha":"abc"}'
+    }
+    $items = @(Get-DeploymentArtifacts)
+    Assert-Deployment ($items.Count -eq 2 -and $items[0].SourceUrl -eq $sources[1].Url -and !$items[1].SourceUrl) 'provenance et anciens artefacts'
+}
 $solutions = @(Get-DeploymentSolutions @('Default Solution par défaut 1.0 False','Lab Solution de test 1.0.0.2 False','CRM Mon CRM 2.0.0.0 True'))
 Assert-Deployment ($solutions.Count -eq 2 -and $solutions[1].Managed -and !$solutions[0].Managed) 'lecture PAC'
 $lines = @('abc Mon compte /providers/Microsoft.PowerApps/apis/shared_mail Connected','def Autre shared_mail Error','ghi Un autre shared_other Connected')

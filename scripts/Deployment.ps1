@@ -27,10 +27,18 @@ function Select-DeploymentItem {
     }
 }
 
-function Get-DeploymentEnvironments($Lines, $Group, $Config) {
+function Get-DeploymentEnvironments($Lines, $Group, $Config, [string]$ExcludeUrl) {
+    $seen = @{}
     foreach ($line in $Lines) {
-        if ($line -notmatch '^\s*\*?\s*(.+?)\s+([\da-f-]{36})\s+(https://[\w-]+\.crm\d*\.dynamics\.com)/?(?:\s|$)') { continue }
+        if ($line -notmatch '^\s*\*?\s*(.+?)\s+([\da-f-]{36})\s+(https://[a-z0-9][a-z0-9-]*\.crm\d*\.dynamics\.com)/?(?:\s|$)') { continue }
         $name,$id,$url = $Matches[1],$Matches[2],$Matches[3]
+        if ($url -eq $ExcludeUrl -or $seen[$url]) { continue }
+        $seen[$url] = $true
+        if ($Group -eq 'sources') {
+            $verified = & "$PSScriptRoot/Select-Environment.ps1" sources $url Check
+            [pscustomobject]@{Label="$name  $verified"; Name=$name; Url=$verified; Id=$id}
+            continue
+        }
         foreach ($key in $Config[$Group].Keys) {
             if ($Config[$Group][$key] -ne $url) { continue }
             $verified = & "$PSScriptRoot/Select-Environment.ps1" -Group $Group -AliasName $key -Solution Check
@@ -58,8 +66,9 @@ function Get-DeploymentArtifacts([long]$RunId=0) {
     foreach ($page in $pages) {
         foreach ($item in $page.artifacts) {
             if ($item.expired -or $item.workflow_run.head_branch -ne 'main' -or
-                $item.name -cnotmatch '^([A-Za-z0-9_]+)-managed-(\d+\.\d+\.\d+\.\d+)-\d+-\d+$') { continue }
+                $item.name -cnotmatch '^([A-Za-z0-9_]+)-managed-(\d+\.\d+\.\d+\.\d+)-\d+-\d+(?:-from-([a-z0-9-]+\.crm\d*\.dynamics\.com))?$') { continue }
             $solutionName,$version = $Matches[1],$Matches[2]
+            $sourceUrl = if ($Matches[3]) { "https://$($Matches[3])" } else { '' }
             $id = [string]$item.workflow_run.id
             if ($RunId -and $id -ne "$RunId") { continue }
             if (!$runs.ContainsKey($id)) {
@@ -70,7 +79,7 @@ function Get-DeploymentArtifacts([long]$RunId=0) {
                 $run.conclusion -ne 'success' -or $run.head_repository.full_name -ne $repo -or
                 $run.head_branch -ne 'main' -or $run.head_sha -ne $item.workflow_run.head_sha) { continue }
             [pscustomobject]@{Label="$($item.name)  #$($item.id)  $($item.created_at)"; Name=$item.name
-                Solution=$solutionName; Version=$version; Id=$item.id; Run=$id}
+                SourceUrl=$sourceUrl; Solution=$solutionName; Version=$version; Id=$item.id; Run=$id}
         }
     }
 }
