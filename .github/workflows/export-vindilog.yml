@@ -1,0 +1,57 @@
+
+name: Vindilog - Export solution
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    environment: vindilog-test
+
+    steps:
+      - name: Installer Power Platform CLI
+        uses: microsoft/powerplatform-actions/actions-install@v1
+        with:
+          add-tools-to-path: true
+
+      - name: Exporter la solution Managed
+        uses: microsoft/powerplatform-actions/export-solution@v1
+        with:
+          environment-url: https://vincent-ai-dev.crm5.dynamics.com/
+          app-id: f7203e38-21a2-4c7b-b97a-6ce95ee08f73
+          tenant-id: 36182359-7f4f-4a8d-91fb-4d3362c04c77
+          solution-name: vdl_ALMLab
+          solution-output-file: Vindilog_ALM_Lab_managed.zip
+          managed: true
+
+      - name: Recuperer la version
+        id: version
+        run: |
+          python - <<'PY'
+          import zipfile
+          import xml.etree.ElementTree as ET
+          import os
+
+          with zipfile.ZipFile("Vindilog_ALM_Lab_managed.zip") as archive:
+              root = ET.fromstring(archive.read("solution.xml"))
+              version = root.findtext("SolutionManifest/Version")
+
+          if not version:
+              raise RuntimeError("Version introuvable")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write(f"version={version}\n")
+          PY
+
+      - name: Stocker le package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Vindilog-ALM-Lab-managed-${{ steps.version.outputs.version }}-${{ github.run_number }}-${{ github.run_attempt }}
+          path: Vindilog_ALM_Lab_managed.zip
+          retention-days: 90
+          if-no-files-found: error

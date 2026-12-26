@@ -1,0 +1,74 @@
+
+name: Vindilog - Deploy TEST
+
+on:
+  workflow_dispatch:
+    inputs:
+      artifact_id:
+        description: Identifiant de l'artefact a deployer
+        required: true
+        type: string
+
+permissions:
+  id-token: write
+  contents: read
+  actions: read
+
+concurrency:
+  group: vindilog-test-deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: vindilog-test
+
+    steps:
+      - name: Identifier et verifier l'artefact
+        id: artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ inputs.artifact_id }}
+        run: |
+          set -e
+
+          metadata=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID")
+
+          echo "$metadata" | jq -e '
+            .expired == false and
+            (.name | startswith("Vindilog-ALM-Lab-managed-"))
+          ' > /dev/null
+
+          run_id=$(echo "$metadata" | jq -r '.workflow_run.id')
+
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id")
+          workflow_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/export-vindilog.yml" --jq '.id')
+
+          echo "$run" | jq -e --argjson wid "$workflow_id" '
+            .workflow_id == $wid and
+            .conclusion == "success" and
+            .head_branch == "main"
+          ' > /dev/null
+
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+
+      - name: Telecharger l'artefact selectionne
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ inputs.artifact_id }}
+          run-id: ${{ steps.artifact.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: artifacts
+
+      - name: Installer Power Platform CLI
+        uses: microsoft/powerplatform-actions/actions-install@v1
+        with:
+          add-tools-to-path: true
+
+      - name: Importer dans TEST
+        uses: microsoft/powerplatform-actions/import-solution@v1
+        with:
+          environment-url: https://org3a97de12.crm5.dynamics.com/
+          app-id: f7203e38-21a2-4c7b-b97a-6ce95ee08f73
+          tenant-id: 36182359-7f4f-4a8d-91fb-4d3362c04c77
+          solution-file: artifacts/Vindilog_ALM_Lab_managed.zip
