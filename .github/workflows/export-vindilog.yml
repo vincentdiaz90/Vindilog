@@ -25,8 +25,8 @@ jobs:
           environment-url: https://vincent-ai-dev.crm5.dynamics.com/
           app-id: f7203e38-21a2-4c7b-b97a-6ce95ee08f73
           tenant-id: 36182359-7f4f-4a8d-91fb-4d3362c04c77
-          solution-name: vdl_ALMLab
-          solution-output-file: Vindilog_ALM_Lab_managed.zip
+          solution-name: VincentAiTest
+          solution-output-file: VincentAiTest_managed.zip
           managed: true
 
       - name: Recuperer la version
@@ -37,7 +37,7 @@ jobs:
           import xml.etree.ElementTree as ET
           import os
 
-          with zipfile.ZipFile("Vindilog_ALM_Lab_managed.zip") as archive:
+          with zipfile.ZipFile("VincentAiTest_managed.zip") as archive:
               root = ET.fromstring(archive.read("solution.xml"))
               version = root.findtext("SolutionManifest/Version")
 
@@ -51,7 +51,7 @@ jobs:
       - name: Stocker le package
         uses: actions/upload-artifact@v4
         with:
-          name: Vindilog-ALM-Lab-managed-${{ steps.version.outputs.version }}-${{ github.run_number }}-${{ github.run_attempt }}
-          path: Vindilog_ALM_Lab_managed.zip
+          name: VincentAiTest-managed-${{ steps.version.outputs.version }}-${{ github.run_number }}-${{ github.run_attempt }}
+          path: VincentAiTest_managed.zip
           retention-days: 90
           if-no-files-found: error

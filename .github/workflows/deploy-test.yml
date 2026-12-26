@@ -36,7 +36,7 @@ jobs:
 
           echo "$metadata" | jq -e '
             .expired == false and
-            (.name | startswith("Vindilog-ALM-Lab-managed-"))
+            (.name | startswith("VincentAiTest-managed-"))
           ' > /dev/null
 
           run_id=$(echo "$metadata" | jq -r '.workflow_run.id')
@@ -71,4 +71,4 @@ jobs:
           environment-url: https://org3a97de12.crm5.dynamics.com/
           app-id: f7203e38-21a2-4c7b-b97a-6ce95ee08f73
           tenant-id: 36182359-7f4f-4a8d-91fb-4d3362c04c77
-          solution-file: artifacts/Vindilog_ALM_Lab_managed.zip
+          solution-file: artifacts/VincentAiTest_managed.zip

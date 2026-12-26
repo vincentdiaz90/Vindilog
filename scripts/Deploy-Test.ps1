@@ -16,7 +16,7 @@ $artifacts = @(
     ForEach-Object { $_.artifacts } |
     Where-Object {
         -not $_.expired -and
-        $_.name -like "Vindilog-ALM-Lab-managed-*"
+        $_.name -like "VincentAiTest-managed-*"
     } |
     Sort-Object created_at -Descending
 )
