@@ -1,0 +1,212 @@
+# Fonctions communes au menu et aux tests hors ligne.
+function Invoke-GitHub {
+    $result = & $gh @args
+    if ($LASTEXITCODE) { throw "GitHub CLI a échoué ($($args[0]) $($args[1])). Vérifiez vos droits." }
+    $result
+}
+
+function Invoke-PowerPlatform {
+    $result = & pac @args
+    if ($LASTEXITCODE) { throw "PAC a échoué ($($args[0]) $($args[1])). Vérifiez le profil et les autorisations." }
+    $result
+}
+
+function Select-DeploymentItem {
+    param([array]$Items, [string]$Prompt, [switch]$Multiple)
+    if (!$Items.Count) { throw "Aucun choix disponible pour $Prompt." }
+    for ($i=0; $i -lt $Items.Count; $i++) { Write-Host "$($i+1). $($Items[$i].Label)" }
+    $choices = (Read-Host "$Prompt (0 pour annuler)") -split ','
+    if (!$Multiple -and $choices.Count -ne 1) { throw 'Choisissez une seule ligne.' }
+    $seen = @{}
+    foreach ($choice in $choices) {
+        $number = 0
+        if (![int]::TryParse($choice,[ref]$number) -or $number -lt 1 -or $number -gt $Items.Count) {
+            throw 'Sélection annulée ou invalide.'
+        }
+        if (!$seen[$number]) { $seen[$number]=$true; $Items[$number-1] }
+    }
+}
+
+function Get-DeploymentEnvironments($Lines, $Group, $Config) {
+    foreach ($line in $Lines) {
+        if ($line -notmatch '^\s*\*?\s*(.+?)\s+([\da-f-]{36})\s+(https://[\w-]+\.crm\d*\.dynamics\.com)/?(?:\s|$)') { continue }
+        $name,$id,$url = $Matches[1],$Matches[2],$Matches[3]
+        foreach ($key in $Config[$Group].Keys) {
+            if ($Config[$Group][$key] -ne $url) { continue }
+            $verified = & "$PSScriptRoot/Select-Environment.ps1" -Group $Group -AliasName $key -Solution Check
+            if ($verified -ne $url) { throw 'Configuration incohérente.' }
+            [pscustomobject]@{Label="$name ($key)  $url"; Alias=$key; Url=$url; Id=$id}
+        }
+    }
+}
+
+function Get-DeploymentSolutions($Lines) {
+    foreach ($line in $Lines) {
+        if ($line -match '^\s*([a-z0-9_]+)\s+(.+?)\s+(\d+(?:\.\d+){1,3})\s+(False|Vrai|True|Faux)\s*$') {
+            $name,$title,$version,$managed = $Matches[1],$Matches[2],$Matches[3],$Matches[4]
+            if ($name -in 'Default','Active','Ribbon' -or $title -eq 'Common Data Services Default Solution') { continue }
+            [pscustomobject]@{Label="$name  $version  ($title)"; Name=$name; Version=$version; Managed=$managed -in 'True','Vrai'}
+        }
+    }
+}
+
+function Get-DeploymentArtifacts([long]$RunId=0) {
+    $endpoint = if ($RunId) { "runs/$RunId/artifacts" } else { 'artifacts' }
+    $pages = (Invoke-GitHub api "repos/$repo/actions/$($endpoint)?per_page=100" --paginate --slurp | Out-String | ConvertFrom-Json)
+    $workflow = Invoke-GitHub api "repos/$repo/actions/workflows/export-vindilog.yml" --jq '.id'
+    $runs = @{}
+    foreach ($page in $pages) {
+        foreach ($item in $page.artifacts) {
+            if ($item.expired -or $item.workflow_run.head_branch -ne 'main' -or
+                $item.name -cnotmatch '^([A-Za-z0-9_]+)-managed-(\d+\.\d+\.\d+\.\d+)-\d+-\d+$') { continue }
+            $solutionName,$version = $Matches[1],$Matches[2]
+            $id = [string]$item.workflow_run.id
+            if ($RunId -and $id -ne "$RunId") { continue }
+            if (!$runs.ContainsKey($id)) {
+                $runs[$id] = Invoke-GitHub api "repos/$repo/actions/runs/$id" | Out-String | ConvertFrom-Json
+            }
+            $run = $runs[$id]
+            if ($run.workflow_id -ne $workflow -or $run.event -ne 'workflow_dispatch' -or
+                $run.conclusion -ne 'success' -or $run.head_repository.full_name -ne $repo -or
+                $run.head_branch -ne 'main' -or $run.head_sha -ne $item.workflow_run.head_sha) { continue }
+            [pscustomobject]@{Label="$($item.name)  #$($item.id)  $($item.created_at)"; Name=$item.name
+                Solution=$solutionName; Version=$version; Id=$item.id; Run=$id}
+        }
+    }
+}
+
+function Start-DeploymentRun($Workflow, $Fields) {
+    $parameters = @('workflow','run',$Workflow,'--ref','main','-R',$repo)
+    foreach ($key in $Fields.Keys) { $parameters += @('-f',"$key=$($Fields[$key])") }
+    $url = Invoke-GitHub @parameters | Out-String
+    Write-Host $url.Trim()
+    if ($url -notmatch '/actions/runs/(\d+)') {
+        throw "Identifiant non retourné. Consultez https://github.com/$repo/actions avant de relancer."
+    }
+    $id = $Matches[1]
+    $deadline = [datetime]::UtcNow.AddMinutes(75)
+    $previous = ''
+    do {
+        $run = Invoke-GitHub run view $id -R $repo --json status,conclusion,jobs | Out-String | ConvertFrom-Json
+        $step = @($run.jobs.steps | Where-Object status -eq in_progress).name -join ', '
+        $state = "$($run.status) $step"
+        if ($state -ne $previous) { Write-Host $state; $previous=$state }
+        if ($run.status -eq 'completed') {
+            if ($run.conclusion -ne 'success') {
+                $failed = ($run.jobs.steps | Where-Object conclusion -eq failure).name -join ', '
+                throw "Exécution $id : $($run.conclusion) $failed. $url"
+            }
+            return [long]$id
+        }
+        Start-Sleep -Seconds 10
+    } while ([datetime]::UtcNow -lt $deadline)
+    throw "Fin du suivi local. Vérifiez l'exécution $id sur GitHub."
+}
+
+function Get-DeploymentTemplate($Artifact) {
+    $folder = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+    $null = New-Item -ItemType Directory -Path $folder
+    try {
+        $null = Invoke-GitHub run download $Artifact.Run -R $repo -n $Artifact.Name -D $folder
+        $zip = Join-Path $folder "$($Artifact.Solution)_managed.zip"
+        & "$PSScriptRoot/Test-SolutionArchive.ps1" -Path $zip -SolutionName $Artifact.Solution
+        $file = Join-Path $folder 'settings.json'
+        $null = Invoke-PowerPlatform solution create-settings --solution-zip $zip --settings-file $file
+        Get-Content -Raw -LiteralPath $file | ConvertFrom-Json
+    } finally {
+        Remove-Item -LiteralPath $folder -Recurse -Force
+    }
+}
+
+function Get-ConnectorChoices($Lines, $Connector) {
+    $api = ($Connector -split '/')[-1]
+    if (!$api) { throw 'Connecteur sans identifiant.' }
+    foreach ($line in $Lines) {
+        if ($line -match '^\s*(\S+)\s+(.+?)\s+(\S+)\s+(Connected|Connecté|Connectée)\s*$') {
+            $id,$name,$provider = $Matches[1],$Matches[2],$Matches[3]
+            if (($provider -split '/')[-1] -ne $api) { continue }
+            $id = ($id -split '/')[-1]
+            if ($id -notmatch '^[a-z0-9_.-]+$') { continue }
+            [pscustomobject]@{Label="$name ($id)"; Id=$id}
+        }
+    }
+}
+
+function Set-DeploymentParameters($Target, $Artifact, $Template, [switch]$Inspect, [switch]$Configure) {
+    $settings = $Template | ConvertTo-Json -Depth 20 | ConvertFrom-Json
+    $refs = @($settings.ConnectionReferences | Where-Object LogicalName)
+    $vars = @($settings.EnvironmentVariables | Where-Object SchemaName)
+    Write-Host "$($Target.Label) : $($refs.Count) références, $($vars.Count) variables."
+    if (!$refs.Count -and !$vars.Count) { return 'auto' }
+    $secret = "DEPLOY_$($Target.Alias)_$($Artifact.Solution)".ToUpperInvariant()
+    $names = @(Invoke-GitHub secret list -R $repo --env vindilog-test --json name --jq '.[].name')
+    $exists = $secret -in $names
+    Write-Host "Secret d’environnement $secret présent : $exists"
+    if ($exists -and !$Inspect -and !$Configure -and (Read-Host 'Réutiliser ces paramètres sans les modifier ? (O/N)') -eq 'O') { return 'required' }
+    $lines = if ($refs.Count) { Invoke-PowerPlatform connection list --environment $Target.Url }
+    foreach ($ref in $refs) {
+        $count = @(Get-ConnectorChoices $lines $ref.ConnectorId).Count
+        Write-Host "$($ref.LogicalName) : $count connexion(s) compatible(s) visible(s)"
+    }
+    foreach ($v in $vars) { Write-Host "Variable : $($v.SchemaName)" }
+    if ($Inspect) { return 'inspect' }
+    if ($Configure) { $mode = 'C' } else { $mode = Read-Host 'Configurer les paramètres (C), laisser Dataverse gérer les valeurs sans fichier (D), annuler (0)' }
+    if ($mode -eq 'D') { return 'native' }
+    if ($mode -ne 'C') { throw 'Configuration annulée.' }
+    foreach ($ref in $refs) {
+        $choices = @(Get-ConnectorChoices $lines $ref.ConnectorId)
+        while (!$choices.Count) {
+            $link = "https://make.powerapps.com/environments/$($Target.Id)/connections"
+            Write-Host "Autorisez $($ref.ConnectorId) pour $($ref.LogicalName) sur $link"
+            $action = Read-Host 'Ouvrir la page (O), actualiser (A), annuler (0)'
+            if ($action -eq 'O') {
+                Start-Process $link
+                $null = Read-Host 'Après autorisation, appuyez sur Entrée'
+            } elseif ($action -ne "A") { throw "Connexion manquante." }
+            $lines = Invoke-PowerPlatform connection list --environment $Target.Url
+            $choices = @(Get-ConnectorChoices $lines $ref.ConnectorId)
+        }
+        $selected = if ($choices.Count -eq 1) { $choices[0] } else { Select-DeploymentItem $choices $ref.LogicalName }
+        Write-Host "$($ref.LogicalName) → $($selected.Label)"
+        $ref | Add-Member -NotePropertyName ConnectionId -NotePropertyValue $selected.Id -Force
+    }
+    foreach ($v in $vars) {
+        $v | Add-Member -NotePropertyName Value -NotePropertyValue (Read-Host "Valeur cible de $($v.SchemaName)" -MaskInput) -Force
+        if ([string]::IsNullOrEmpty($v.Value)) { throw 'Valeur vide, configuration annulée.' }
+    }
+    if ((Read-Host "Créer ou remplacer le secret $secret dans vindilog-test pour les prochains imports ? (O/N)") -ne 'O') {
+        throw 'Enregistrement annulé.'
+    }
+    $settings | ConvertTo-Json -Depth 20 -Compress | & $gh secret set $secret -R $repo --env vindilog-test
+    if ($LASTEXITCODE) { throw 'Échec pendant la sauvegarde des paramètres.' }
+    'required'
+}
+
+
+function Invoke-DeploymentTargets($selected, $artifact, $template, $task) {
+    $failures = @()
+    foreach ($destination in $selected) {
+        try {
+            $current = Get-DeploymentSolutions (Invoke-PowerPlatform solution list --environment $destination.Url) |
+                Where-Object Name -eq $artifact.Solution
+            if ($current) {
+                Write-Host "$($destination.Alias) : $($current.Label) Managed=$($current.Managed)"
+                if (!$current.Managed -or [version]$current.Version -gt [version]$artifact.Version) {
+                    throw 'Conflit avec la solution déjà installée.'
+                }
+            }
+            $mode = Set-DeploymentParameters $destination $artifact $template -Inspect:($task -eq 'Inspect') -Configure:($task -eq 'Configure')
+            if ($task -in 'Inspect','Configure') { continue }
+            if ((Read-Host "Importer $($artifact.Label) vers $($destination.Label) avec le mode $mode ? (O/N)") -ne 'O') {
+                Write-Host "Import ignoré sur $($destination.Alias)"
+                continue
+            }
+            $id = Start-DeploymentRun deploy-test.yml @{solution=$artifact.Solution;target=$destination.Alias;artifact_id=$artifact.Id;settings_mode=$mode}
+            Write-Host "Import vérifié sur $($destination.Alias) · exécution $id"
+        } catch {
+            $failures += $destination.Alias
+            Write-Warning "$($destination.Alias) : $_"
+        }
+    }
+    if ($failures.Count) { throw "Échec sur $($failures -join ', ')." }
+}

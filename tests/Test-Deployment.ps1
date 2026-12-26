@@ -1,0 +1,60 @@
+#requires -Version 7.0
+$ErrorActionPreference = 'Stop'
+$root = "$PSScriptRoot/../scripts"
+. "$root/Deployment.ps1"
+function Assert-Deployment($Value,$Description) {
+    if (!$Value) { throw "Échec : $Description" }
+}
+function Assert-Refused($Operation,$Pattern) {
+    try { & $Operation } catch {
+        if ($_.Exception.Message -match $Pattern) { return }
+        throw
+    }
+    throw "Refus attendu : $Pattern"
+}
+$config = Get-Content "$root/environments.json" -Raw | ConvertFrom-Json -AsHashtable
+$inventory = @("*     Test Client 12345678-1234-1234-1234-123456789abc $($config.targets.test)/ org",
+    "      Inconnu 12345678-1234-1234-1234-123456789abc https://unknown.crm5.dynamics.com/")
+$targets = @(Get-DeploymentEnvironments $inventory targets $config)
+Assert-Deployment ($targets.Count -eq 1 -and $targets[0].Alias -eq 'test') 'filtre des environnements'
+$solutions = @(Get-DeploymentSolutions @('Default Solution par défaut 1.0 False','Lab Solution de test 1.0.0.2 False','CRM Mon CRM 2.0.0.0 True'))
+Assert-Deployment ($solutions.Count -eq 2 -and $solutions[1].Managed -and !$solutions[0].Managed) 'lecture PAC'
+$lines = @('abc Mon compte /providers/Microsoft.PowerApps/apis/shared_mail Connected','def Autre shared_mail Error','ghi Un autre shared_other Connected')
+$connections = @(Get-ConnectorChoices $lines 'shared_mail')
+Assert-Deployment ($connections.Count -eq 1 -and $connections[0].Id -eq 'abc') 'correspondance connecteurs'
+function Read-Host { 'O' }
+function Invoke-PowerPlatform { if ($args[0] -eq 'connection') { $lines } }
+function Invoke-GitHub {
+    if ($args[0] -eq 'workflow') { return 'https://github.com/example/project/actions/runs/123' }
+    if ($args[0] -eq 'run') { return '{"status":"completed","conclusion":"success","jobs":[]}' }
+}
+$repo='example/project'
+Assert-Deployment ((Start-DeploymentRun export-vindilog.yml @{solution='Lab'}) -eq 123) 'suivi du run'
+$artifact = @{Solution='Lab';Version='1.0.0.2';Id=42}
+$settings = @{ConnectionReferences=@(@{LogicalName='Mail';ConnectorId='shared_mail'});EnvironmentVariables=@(@{SchemaName='Message'})}
+$gh = { $script:saved = $input | Out-String | ConvertFrom-Json; $global:LASTEXITCODE=0 }
+$mode = Set-DeploymentParameters $targets[0] $artifact $settings -Configure
+Assert-Deployment ($mode -eq 'required' -and $saved.ConnectionReferences[0].ConnectionId -eq 'abc' -and $saved.EnvironmentVariables[0].Value -eq 'O') 'paramètres générés'
+Assert-Deployment (!$settings.ConnectionReferences[0].ConnectionId) 'isolation des paramètres'
+$visited = [Collections.Generic.List[string]]::new()
+function Start-DeploymentRun($Workflow,$Fields) {
+    $visited.Add($Fields.target)
+    if ($Fields.target -eq 'first') { throw 'Échec simulé' }
+    123
+}
+$pair = @(@{Alias='first'},@{Alias='second'})
+Assert-Refused { Invoke-DeploymentTargets $pair $artifact @{} Deploy } 'Échec sur first'
+Assert-Deployment (($visited -join ',') -eq 'first,second') 'poursuite sur la seconde cible'
+Invoke-DeploymentTargets $pair $artifact @{} Inspect
+Assert-Deployment ($visited.Count -eq 2) 'diagnostic sans import'
+function az { $global:LASTEXITCODE=0; 'dummy' }
+function Invoke-RestMethod { @{value=$rows} }
+$verify = "$root/Test-InstalledSolution.ps1"
+$rows = @()
+& $verify $config.targets.test Lab 1.0.0.2 -BeforeImport
+$rows = @(@{uniquename='Lab';version='1.0.0.2';ismanaged=$true})
+& $verify $config.targets.test Lab 1.0.0.2
+Assert-Refused { & $verify $config.targets.test Lab 1.0.0.1 -BeforeImport } 'récente'
+$rows[0].ismanaged=$false
+Assert-Refused { & $verify $config.targets.test Lab 1.0.0.2 } 'incompatible'
+Write-Host 'Tests du menu et des contrôles Dataverse réussis.'

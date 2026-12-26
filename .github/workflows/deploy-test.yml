@@ -1,8 +1,17 @@
-name: Vindilog - Deploy TEST
+name: Vindilog - Deploy
+run-name: "${{ inputs.solution }} → ${{ inputs.target }} · #${{ inputs.artifact_id }}"
 
 'on':
   workflow_dispatch:
     inputs:
+      verify_only:
+        type: boolean
+        description: Vérifier la version déjà installée sans importer
+        default: false
+      settings_mode:
+        type: choice
+        default: auto
+        options: [auto, required, native]
       target:
         type: string
         default: test
@@ -96,19 +105,28 @@ jobs:
           tenant-id: 36182359-7f4f-4a8d-91fb-4d3362c04c77
           allow-no-subscriptions: true
 
-      - name: Verifier le package et les prerequis Dataverse
+      - id: package
+        name: Verifier le package et les prerequis Dataverse
         shell: pwsh
         run: |
           ./scripts/Test-SolutionArchive.ps1 -Path 'artifacts/${{ steps.config.outputs.solution }}_managed.zip' -SolutionName '${{ steps.config.outputs.solution }}' -TargetUrl '${{ steps.config.outputs.url }}'
 
+      - name: Verifier la version avant import
+        shell: pwsh
+        run: ./scripts/Test-InstalledSolution.ps1 -Url '${{ steps.config.outputs.url }}' -Solution '${{ steps.config.outputs.solution }}' -Version '${{ steps.package.outputs.version }}' -BeforeImport
+
       - name: Preparer les connexions et variables
+        if: ${{ inputs.verify_only == false }}
         id: settings
         shell: pwsh
         env:
+          MODE: ${{ inputs.settings_mode }}
           SETTINGS: ${{ secrets[format('DEPLOY_{0}_{1}', inputs.target, inputs.solution)] }}
         run: |
-          if ($env:SETTINGS) {
-            $data = $env:SETTINGS | ConvertFrom-Json -ErrorAction Stop
+          if ($env:MODE -eq 'required' -and !$env:SETTINGS) { throw 'Secret de déploiement absent.' }
+          if ($env:MODE -ne 'native' -and $env:SETTINGS) {
+            try { $data = $env:SETTINGS | ConvertFrom-Json -ErrorAction Stop }
+            catch { throw 'JSON de déploiement invalide.' }
             if ($null -eq $data.ConnectionReferences -or $null -eq $data.EnvironmentVariables) {
               throw 'Parametres de deploiement incomplets.'
             }
@@ -117,6 +135,7 @@ jobs:
           }
 
       - name: Importer la solution
+        if: ${{ inputs.verify_only == false }}
         uses: microsoft/powerplatform-actions/import-solution@v1
         with:
           environment-url: ${{ steps.config.outputs.url }}
@@ -125,3 +144,7 @@ jobs:
           solution-file: artifacts/${{ steps.config.outputs.solution }}_managed.zip
           use-deployment-settings-file: ${{ steps.settings.outputs.enabled || 'false' }}
           deployment-settings-file: ${{ steps.settings.outputs.enabled && 'deployment.json' || '' }}
+
+      - name: Confirmer la version Managed dans Dataverse
+        shell: pwsh
+        run: ./scripts/Test-InstalledSolution.ps1 -Url '${{ steps.config.outputs.url }}' -Solution '${{ steps.config.outputs.solution }}' -Version '${{ steps.package.outputs.version }}'

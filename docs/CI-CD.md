@@ -1,16 +1,34 @@
-# Vindilog · CI/CD Power Platform
+# Vindilog · Déployer une solution Power Platform
 
-La CI exécute les tests PowerShell sur chaque push et pull request. Les deux opérations Dataverse sont manuelles sur main. La solution provient de Dataverse DEV. Une modification de code dans Git ne met pas à jour DEV automatiquement.
+Depuis la racine du clone GitHub, ouvrir PowerShell 7 et lancer `./scripts/Start-Deployment.ps1`. Utiliser Git, GitHub CLI récent (testé avec 2.108.0) et Power Platform CLI (testé avec 1.47.1 en français). Le menu utilise le dépôt origin et les workflows publiés sur main. Les modifications locales ne sont pas exportées depuis Git. La solution est lue dans Dataverse.
 
-## Utilisation
+## Premier lancement
 
-Dans PowerShell 7 à la racine du dépôt, avec GitHub CLI installé, lancer `./scripts/Deploy-Test.ps1 -Export`. Choisir la source et confirmer. Le processus peut ajouter des composants existants à la solution non gérée avant de produire le ZIP Managed. Attendre le succès de l’export dans GitHub Actions.
+Le menu propose une connexion GitHub si nécessaire. Si la découverte PAC échoue, il propose une authentification Microsoft. Le profil PAC local sert à l'inventaire. Sur GitHub, les jobs utilisent leur propre identité fédérée Entra et l’environnement GitHub vindilog-test. Une autorisation accordée au développeur ne confère aucun droit supplémentaire au job.
 
-Lancer ensuite `./scripts/Deploy-Test.ps1`. Sélectionner le paquet, saisir les alias cibles séparés par des virgules et confirmer. Chaque cible a sa propre exécution. Vérifier chaque résultat dans Actions. Pour une autre solution, fournir son nom unique avec `-Solution NomUnique` aux deux commandes.
+| Choix | Comportement |
+|---|---|
+| 1 | Choisir une source et une solution non gérée. Après confirmation, compléter ses dépendances dans DEV, exporter le ZIP Managed et suivre le job. |
+| 2 | Choisir un export réussi et non expiré sur main. Sélectionner une ou plusieurs cibles par numéro, séparées par des virgules. |
+| 3 | Enchaîner les deux opérations en utilisant uniquement l’artefact du nouvel export. |
+| 4 | Afficher les quinze dernières exécutions sur main et leurs liens. |
+| 5 | Diagnostiquer en lecture seule les solutions, la version cible, les références visibles et les variables requises. |
+| 6 | Préparer les paramètres pour un artefact et ses destinations sans importer. |
+| 0 | Quitter. |
 
-## Configuration
+Chaque import demande confirmation. Les cibles sont traitées successivement et une erreur est signalée sans annuler les autres. Interrompre le terminal ne stoppe pas un job lancé. Vérifier l’historique avant de relancer. Les anciennes commandes `./scripts/Deploy-Test.ps1` et `./scripts/Deploy-Test.ps1 -Export` restent disponibles pour VincentAiTest.
 
-- Modifier `scripts/environments.json` pour ajouter des alias en minuscules. La source et la cible doivent être distinctes. Les deux workflows partagent l’identité fédérée et l’environnement GitHub vindilog-test existants. Accorder à l’application les droits Dataverse nécessaires avant d’ajouter une organisation. Réserver cette configuration aux environnements de même niveau de confiance.
-- Pour les connexions et variables, générer un modèle avec `pac solution create-settings --solution-zip VincentAiTest_managed.zip --settings-file deployment.json` hors du dépôt. Renseigner les deux tableaux ConnectionReferences et EnvironmentVariables avec les identifiants de connexions existantes et les valeurs de destination. Stocker le JSON dans un secret GitHub de vindilog-test nommé `DEPLOY_TEST_VINCENTAITEST` (format DEPLOY_CIBLE_SOLUTION). Sans secret, l’import utilise le comportement standard de Dataverse. Les connexions doivent déjà être autorisées.
-- Une dépendance externe versionnée exige ici une solution gérée de version au moins égale sur la cible. Cette règle conservatrice ne garantit pas la présence de chaque composant. Les contrôles natifs d’import restent actifs. Les dépendances internes ou illisibles bloquent l’export.
-- Tests hors ligne avec `./scripts/Resolve-SolutionDependencies.ps1 -SelfTest` et `./tests/Test-Cicd.ps1`.
+## Connexions et variables
+
+Le menu génère un modèle temporaire avec PAC et supprime les fichiers téléchargés à la fin de la lecture. Il recherche les connexions du connecteur correspondant en état Connected. Il propose un choix en cas d’ambiguïté et peut ouvrir Power Apps si une autorisation manque. Les consentements OAuth et le partage avec l’identité d’import restent à effectuer si nécessaires. Un connecteur personnalisé doit exister dans la cible.
+
+Saisir les valeurs de destination demandées (saisie masquée). Après confirmation, le menu remplace le JSON complet dans le secret GitHub d’environnement `DEPLOY_<CIBLE>_<SOLUTION>`, par exemple `DEPLOY_TEST_VINCENTAITEST`. Il faut pouvoir lister et, pour la configuration, modifier les secrets de vindilog-test. Un secret existant est réutilisable sans lecture de son contenu. Relancer le choix 6 en cas de changement de schéma ou de connexion.
+
+Le mode required exige ce secret. Le mode native, sur choix explicite, laisse Dataverse gérer les paramètres sans fichier. Le mode auto du workflow utilise le secret si disponible. Un import réussi ne garantit pas que les flux et connecteurs sont opérationnels.
+
+## Contrôles et administration
+
+- La découverte croise `pac env list` avec `scripts/environments.json`. Ajouter les alias autorisés en minuscules et leurs URL Dataverse dans le dépôt puis publier sur main avant utilisation. Garder les sources et cibles distinctes. Limiter ces workflows aux environnements partageant le même niveau de confiance. Pour une autre organisation, adapter la fédération, les identifiants Entra et les droits Dataverse des workflows.
+- Les prérequis externes versionnés doivent être installés en Managed à une version au moins égale. Les contrôles natifs de Dataverse restent actifs. Le pipeline refuse une cible non gérée ou plus récente et confirme après import le nom unique, le statut Managed et la version exacte. Une réimportation de version identique reste possible.
+- Pour contrôler une version déjà installée sans importer, sélectionner `verify_only` dans le workflow Deploy. Les étapes de préparation du secret et d’import seront ignorées.
+- Tests hors ligne exécutés aussi par la CI sur push et pull request avec `./scripts/Resolve-SolutionDependencies.ps1 -SelfTest`, `./tests/Test-Cicd.ps1` et `./tests/Test-Deployment.ps1`.
