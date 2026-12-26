@@ -8,7 +8,9 @@ Controle conservateur du manifeste, PAS une simulation de l'import Dataverse.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Path,
-    [Parameter(Mandatory)][string]$SolutionName
+    [Parameter(Mandatory)][string]$SolutionName,
+    [ValidatePattern('^https://[a-zA-Z0-9-]+\.crm[0-9]*\.dynamics\.com/?$')]
+    [string]$TargetUrl
 )
 
 $ErrorActionPreference = 'Stop'
@@ -19,7 +21,7 @@ $zip = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $Pat
 try {
     $entry = $zip.GetEntry('solution.xml')
     if ($null -eq $entry) {
-        throw 'Le fichier solution.xml est absent de l archive.'
+        throw 'Le fichier solution.xml est absent ou duplique dans l archive.'
     }
 
     # Charge uniquement le manifeste, sans extraction sur le systeme de fichiers.
@@ -63,27 +65,44 @@ try {
         throw 'Version de solution invalide.'
     }
 
-    # Controle independant du premier script : examine les dependances declarees
-    # dans le ZIP reel, apres export. Pour ce projet autonome, toute dependance
-    # restante bloque le stockage. Ne jamais supprimer les balises XML.
-    $missing = @($document.SelectNodes("//*[local-name()='MissingDependencies']/*[local-name()='MissingDependency']"))
-    if ($missing.Count -gt 0) {
-        foreach ($dependency in $missing) {
-            $required = $dependency.SelectSingleNode("*[local-name()='Required']")
-            $dependent = $dependency.SelectSingleNode("*[local-name()='Dependent']")
-            if ($null -ne $required) {
-                $requiredName = $required.GetAttribute('schemaName')
-                if (-not $requiredName) { $requiredName = $required.GetAttribute('displayName') }
-                $base = $required.GetAttribute('solution')
-                $type = $required.GetAttribute('type')
-                $dependentName = if ($null -ne $dependent) { $dependent.GetAttribute('displayName') } else { '?' }
-                Write-Host "Dependance : $requiredName (type=$type, solution=$base) ; utilise par $dependentName"
-            }
-            else {
-                Write-Host 'Dependance non interpretable dans le manifeste.'
-            }
+    # Les prerequis externes sont verifies sur la cible, sans modifier le ZIP.
+    $requirements = @{}
+    foreach ($dependency in $document.SelectNodes("//*[local-name()='MissingDependencies']/*[local-name()='MissingDependency']")) {
+        $required = $dependency.SelectSingleNode("*[local-name()='Required']")
+        if (!$required) { throw 'Dependance sans composant Required.' }
+        $base = $required.GetAttribute('solution').Trim()
+        if ($base -notmatch '^([A-Za-z0-9_]+) \((\d+\.\d+(?:\.\d+){0,2})\)$') {
+            throw "Dependance non resolue ou sans version : '$base'."
         }
-        throw "$($missing.Count) relation(s) de dependance manquante(s) dans l'archive. Stockage bloque."
+        $key = $Matches[1]
+        $minimum = [version]$Matches[2]
+        if ($key -in @('Active','Default',$SolutionName)) {
+            throw "Dependance interne non resolue : $key."
+        }
+        if (!$requirements.ContainsKey($key) -or $minimum -gt $requirements[$key]) {
+            $requirements[$key] = $minimum
+        }
+    }
+
+    if ($TargetUrl -and $requirements.Count) {
+        $TargetUrl = $TargetUrl.TrimEnd('/')
+        $token = az account get-access-token --resource $TargetUrl --query accessToken -o tsv --only-show-errors
+        if ($LASTEXITCODE -ne 0 -or !$token) { throw 'Authentification Dataverse impossible.' }
+        if ($env:GITHUB_ACTIONS) { Write-Host "::add-mask::$token" }
+    }
+    foreach ($key in ($requirements.Keys | Sort-Object)) {
+        $minimum = $requirements[$key]
+        Write-Host "Prerequis : $key >= $minimum"
+        if (!$TargetUrl) { continue }
+        $filter = [uri]::EscapeDataString("uniquename eq '$key' and ismanaged eq true")
+        $uri = "$TargetUrl/api/data/v9.2/solutions?`$select=version&`$filter=$filter"
+        $response = Invoke-RestMethod -Uri $uri -Headers @{Authorization="Bearer $token"} -MaximumRedirection 0 -TimeoutSec 60
+        if (!$response.value -or @($response.value).Count -ne 1) {
+            throw "$key absent ou ambigu sur $TargetUrl."
+        }
+        $installed = [version]$response.value[0].version
+        if ($installed -lt $minimum) { throw "$key obsolete : $installed < $minimum." }
+        Write-Host "$key installe : $installed"
     }
 
     $solutionVersion = $version.InnerText

@@ -1,68 +1,54 @@
-
-$repo = "vincentdiaz90/Vindilog"
-
-# Recuperer les artefacts via l'API GitHub
-$json = gh api "repos/$repo/actions/artifacts?per_page=100" --paginate --slurp
-
-if ($LASTEXITCODE -ne 0) {
-    throw "Impossible de recuperer les artefacts GitHub."
-}
-
-$pages = $json | Out-String | ConvertFrom-Json
-
-# Selectionner les artefacts Managed non expires
-$artifacts = @(
-    $pages |
-    ForEach-Object { $_.artifacts } |
-    Where-Object {
-        -not $_.expired -and
-        $_.name -like "VincentAiTest-managed-*"
-    } |
-    Sort-Object created_at -Descending
+#requires -Version 7.0
+param(
+    [switch]$Export,
+    [ValidatePattern('\A[A-Za-z0-9_]+\z')][string]$Solution = 'VincentAiTest'
 )
+$ErrorActionPreference = 'Stop'
+$repo = 'vincentdiaz90/Vindilog'
+$config = Get-Content "$PSScriptRoot/environments.json" -Raw | ConvertFrom-Json -AsHashtable
+$gh = (Get-Command gh -ErrorAction SilentlyContinue).Source
+if (!$gh) { $gh = "$env:ProgramFiles/GitHub CLI/gh.exe" }
+& $gh auth status --hostname github.com *> $null
+if ($LASTEXITCODE) {
+    & $gh auth login --hostname github.com --web
+    if ($LASTEXITCODE) { throw 'Connexion GitHub impossible.' }
+}
 
-if ($artifacts.Count -eq 0) {
-    Write-Host "Aucun artefact disponible."
+function Select-ItemFromList($Items, $Prompt) {
+    if (!$Items.Count) { throw "Aucun choix disponible : $Prompt" }
+    for ($i=0; $i -lt $Items.Count; $i++) { Write-Host "$($i+1). $($Items[$i])" }
+    $number = 0
+    if (![int]::TryParse((Read-Host $Prompt), [ref]$number) -or $number -lt 1 -or $number -gt $Items.Count) {
+        throw 'Selection invalide.'
+    }
+    $Items[$number-1]
+}
+
+if ($Export) {
+    $source = Select-ItemFromList @($config.sources.Keys) 'Source'
+    $url = & "$PSScriptRoot/Select-Environment.ps1" sources $source $Solution
+    if ((Read-Host "Completer les dependances de $Solution dans $url et exporter (O/N)") -ne 'O') { return }
+    & $gh workflow run export-vindilog.yml -R $repo --ref main -f "solution=$Solution" -f "source=$source"
+    if ($LASTEXITCODE) { throw 'Declenchement impossible.' }
     return
 }
 
-# Afficher le menu
-Write-Host "`nArtefacts disponibles :`n"
-
-for ($i = 0; $i -lt $artifacts.Count; $i++) {
-    Write-Host "$($i + 1). $($artifacts[$i].name)"
+$json = & $gh api "repos/$repo/actions/artifacts?per_page=100" --paginate --slurp
+if ($LASTEXITCODE) { throw 'Lecture des artefacts impossible.' }
+$artifacts = @(($json | Out-String | ConvertFrom-Json) | ForEach-Object { $_.artifacts } |
+    Where-Object { !$_.expired -and $_.name -clike "$Solution-managed-*" -and $_.workflow_run.head_branch -eq 'main' } |
+    Sort-Object created_at -Descending)
+$labels = @($artifacts | ForEach-Object { "$($_.name) #$($_.id) $($_.created_at)" })
+$label = Select-ItemFromList $labels 'Artefact'
+$id = $artifacts[$labels.IndexOf($label)].id
+Write-Host "Cibles autorisees : $($config.targets.Keys -join ', ')"
+$targets = @((Read-Host 'Cibles separees par une virgule') -split ',' | ForEach-Object { $_.Trim() } | Sort-Object -Unique)
+$urls = foreach ($target in $targets) {
+    & "$PSScriptRoot/Select-Environment.ps1" targets $target $Solution
 }
-
-# Demander la selection
-$choice = Read-Host "`nChoisissez un artefact"
-$index = 0
-
-if (-not [int]::TryParse($choice, [ref]$index) -or
-    $index -lt 1 -or
-    $index -gt $artifacts.Count) {
-    throw "Selection invalide."
+if ((Read-Host "Deployer $label vers $($urls -join ', ') (O/N)") -ne 'O') { return }
+foreach ($target in $targets) {
+    & $gh workflow run deploy-test.yml -R $repo --ref main -f "artifact_id=$id" -f "solution=$Solution" -f "target=$target"
+    if ($LASTEXITCODE) { throw "Declenchement impossible pour $target." }
+    Write-Host "Demande envoyee pour $target."
 }
-
-$selected = $artifacts[$index - 1]
-
-# Confirmer le deploiement
-Write-Host "`nArtefact : $($selected.name)"
-Write-Host "Destination : Vindilog -Test"
-
-$confirmation = Read-Host "Confirmer le deploiement ? (O/N)"
-
-if ($confirmation -ne "O") {
-    return
-}
-
-# Declencher le workflow GitHub
-gh workflow run deploy-test.yml `
-    --repo $repo `
-    --ref main `
-    -f "artifact_id=$($selected.id)"
-
-if ($LASTEXITCODE -ne 0) {
-    throw " Impossible de declencher le workflow."
-}
-
-Write-Host "Demande de deploiement envoyee."

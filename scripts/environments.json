@@ -1,0 +1,4 @@
+{
+  "sources": { "dev": "https://vincent-ai-dev.crm5.dynamics.com" },
+  "targets": { "test": "https://org3a97de12.crm5.dynamics.com" }
+}

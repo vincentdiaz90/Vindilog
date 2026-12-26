@@ -2,6 +2,15 @@ name: Vindilog - Export solution
 
 'on':
   workflow_dispatch:
+    inputs:
+      source:
+        type: string
+        default: dev
+        required: true
+      solution:
+        type: string
+        default: VincentAiTest
+        required: true
 
 # Permissions minimales necessaires a la lecture du depot et a OIDC.
 permissions:
@@ -15,6 +24,7 @@ concurrency:
 
 jobs:
   export:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # Limite de duree du JOB, distincte du nombre de passages de resolution.
     timeout-minutes: 60
@@ -28,6 +38,14 @@ jobs:
         uses: actions/checkout@v4
         with:
           persist-credentials: false
+
+      - name: Valider la source
+        id: config
+        shell: pwsh
+        env:
+          SOURCE: ${{ inputs.source }}
+          SOLUTION: ${{ inputs.solution }}
+        run: ./scripts/Select-Environment.ps1 -Group sources -AliasName $env:SOURCE -Solution $env:SOLUTION
 
       # Teste la logique de resolution sans jeton ni Dataverse.
       - name: Tester le moteur de resolution
@@ -48,8 +66,8 @@ jobs:
         shell: pwsh
         run: |
           ./scripts/Resolve-SolutionDependencies.ps1 `
-            -EnvironmentUrl "https://vincent-ai-dev.crm5.dynamics.com" `
-            -SolutionName "VincentAiTest" `
+            -EnvironmentUrl "${{ steps.config.outputs.url }}" `
+            -SolutionName "${{ steps.config.outputs.solution }}" `
             -TimeoutMinutes 30
 
       - name: Installer Power Platform CLI
@@ -61,11 +79,11 @@ jobs:
       - name: Exporter la solution Managed
         uses: microsoft/powerplatform-actions/export-solution@v1
         with:
-          environment-url: https://vincent-ai-dev.crm5.dynamics.com/
+          environment-url: ${{ steps.config.outputs.url }}/
           app-id: f7203e38-21a2-4c7b-b97a-6ce95ee08f73
           tenant-id: 36182359-7f4f-4a8d-91fb-4d3362c04c77
-          solution-name: VincentAiTest
-          solution-output-file: VincentAiTest_managed.zip
+          solution-name: ${{ steps.config.outputs.solution }}
+          solution-output-file: ${{ steps.config.outputs.solution }}_managed.zip
           managed: true
 
       # Remplace l'ancienne lecture Python de la version par PowerShell.
@@ -75,14 +93,14 @@ jobs:
         shell: pwsh
         run: |
           ./scripts/Test-SolutionArchive.ps1 `
-            -Path "./VincentAiTest_managed.zip" `
-            -SolutionName "VincentAiTest"
+            -Path "./${{ steps.config.outputs.solution }}_managed.zip" `
+            -SolutionName "${{ steps.config.outputs.solution }}"
 
       # Cette etape ne s'execute que si toutes les precedentes ont reussi.
       - name: Stocker le package
         uses: actions/upload-artifact@v4
         with:
-          name: VincentAiTest-managed-${{ steps.version.outputs.version }}-${{ github.run_number }}-${{ github.run_attempt }}
-          path: VincentAiTest_managed.zip
+          name: ${{ steps.config.outputs.solution }}-managed-${{ steps.version.outputs.version }}-${{ github.run_number }}-${{ github.run_attempt }}
+          path: ${{ steps.config.outputs.solution }}_managed.zip
           retention-days: 90
           if-no-files-found: error

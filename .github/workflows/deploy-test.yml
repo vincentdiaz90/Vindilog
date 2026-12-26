@@ -1,9 +1,16 @@
-
 name: Vindilog - Deploy TEST
 
-on:
+'on':
   workflow_dispatch:
     inputs:
+      target:
+        type: string
+        default: test
+        required: true
+      solution:
+        type: string
+        default: VincentAiTest
+        required: true
       artifact_id:
         description: Identifiant de l'artefact a deployer
         required: true
@@ -15,28 +22,43 @@ permissions:
   actions: read
 
 concurrency:
-  group: vindilog-test-deployment
+  group: vindilog-deployment-${{ inputs.target }}
   cancel-in-progress: false
 
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/main'
+    timeout-minutes: 60
     runs-on: ubuntu-latest
     environment: vindilog-test
 
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Valider la cible
+        id: config
+        shell: pwsh
+        env:
+          TARGET: ${{ inputs.target }}
+          SOLUTION: ${{ inputs.solution }}
+        run: ./scripts/Select-Environment.ps1 -Group targets -AliasName $env:TARGET -Solution $env:SOLUTION
+
       - name: Identifier et verifier l'artefact
         id: artifact
         env:
           GH_TOKEN: ${{ github.token }}
           ARTIFACT_ID: ${{ inputs.artifact_id }}
         run: |
-          set -e
+          set -euo pipefail
+          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
 
           metadata=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID")
 
           echo "$metadata" | jq -e '
             .expired == false and
-            (.name | startswith("VincentAiTest-managed-"))
+            (.name | startswith("${{ steps.config.outputs.solution }}-managed-"))
           ' > /dev/null
 
           run_id=$(echo "$metadata" | jq -r '.workflow_run.id')
@@ -47,6 +69,8 @@ jobs:
           echo "$run" | jq -e --argjson wid "$workflow_id" '
             .workflow_id == $wid and
             .conclusion == "success" and
+            .event == "workflow_dispatch" and
+            .head_repository.full_name == env.GITHUB_REPOSITORY and
             .head_branch == "main"
           ' > /dev/null
 
@@ -66,15 +90,38 @@ jobs:
         with:
           add-tools-to-path: true
 
-      - name: Verifier le package telecharge
-        run: |
-          find artifacts -type f
-          test -f artifacts/VincentAiTest_managed.zip
+      - uses: azure/login@v2
+        with:
+          client-id: f7203e38-21a2-4c7b-b97a-6ce95ee08f73
+          tenant-id: 36182359-7f4f-4a8d-91fb-4d3362c04c77
+          allow-no-subscriptions: true
 
-      - name: Importer dans TEST
+      - name: Verifier le package et les prerequis Dataverse
+        shell: pwsh
+        run: |
+          ./scripts/Test-SolutionArchive.ps1 -Path 'artifacts/${{ steps.config.outputs.solution }}_managed.zip' -SolutionName '${{ steps.config.outputs.solution }}' -TargetUrl '${{ steps.config.outputs.url }}'
+
+      - name: Preparer les connexions et variables
+        id: settings
+        shell: pwsh
+        env:
+          SETTINGS: ${{ secrets[format('DEPLOY_{0}_{1}', inputs.target, inputs.solution)] }}
+        run: |
+          if ($env:SETTINGS) {
+            $data = $env:SETTINGS | ConvertFrom-Json -ErrorAction Stop
+            if ($null -eq $data.ConnectionReferences -or $null -eq $data.EnvironmentVariables) {
+              throw 'Parametres de deploiement incomplets.'
+            }
+            $env:SETTINGS | Set-Content -LiteralPath deployment.json -Encoding utf8
+            'enabled=true' >> $env:GITHUB_OUTPUT
+          }
+
+      - name: Importer la solution
         uses: microsoft/powerplatform-actions/import-solution@v1
         with:
-          environment-url: https://org3a97de12.crm5.dynamics.com/
+          environment-url: ${{ steps.config.outputs.url }}
           app-id: f7203e38-21a2-4c7b-b97a-6ce95ee08f73
           tenant-id: 36182359-7f4f-4a8d-91fb-4d3362c04c77
-          solution-file: artifacts/VincentAiTest_managed.zip
+          solution-file: artifacts/${{ steps.config.outputs.solution }}_managed.zip
+          use-deployment-settings-file: ${{ steps.settings.outputs.enabled || 'false' }}
+          deployment-settings-file: ${{ steps.settings.outputs.enabled && 'deployment.json' || '' }}
