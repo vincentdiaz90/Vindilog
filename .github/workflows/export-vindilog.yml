@@ -1,24 +1,63 @@
-
 name: Vindilog - Export solution
 
-on:
+'on':
   workflow_dispatch:
 
+# Permissions minimales necessaires a la lecture du depot et a OIDC.
 permissions:
   id-token: write
   contents: read
 
+# Eviter deux resolutions/export simultanes de la meme solution DEV.
+concurrency:
+  group: vindilog-dev-export
+  cancel-in-progress: false
+
 jobs:
   export:
     runs-on: ubuntu-latest
+    # Limite de duree du JOB, distincte du nombre de passages de resolution.
+    timeout-minutes: 60
+
+    # Conserve le nom utilise par ton credential federe actuel.
+    # Ne pas le changer sans adapter la configuration Entra ID.
     environment: vindilog-test
 
     steps:
+      - name: Recuperer les scripts du depot
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # Teste la logique de resolution sans jeton ni Dataverse.
+      - name: Tester le moteur de resolution
+        shell: pwsh
+        run: ./scripts/Resolve-SolutionDependencies.ps1 -SelfTest
+
+      # Reutilise la federation GitHub/Entra ID, sans client secret ni abonnement.
+      - name: Authentification federée Entra ID
+        uses: azure/login@v2
+        with:
+          client-id: f7203e38-21a2-4c7b-b97a-6ce95ee08f73
+          tenant-id: 36182359-7f4f-4a8d-91fb-4d3362c04c77
+          allow-no-subscriptions: true
+
+      # Controle et complete la solution source avant son export.
+      # TimeoutMinutes limite la duree, jamais la profondeur du graphe.
+      - name: Resoudre les dependances Dataverse
+        shell: pwsh
+        run: |
+          ./scripts/Resolve-SolutionDependencies.ps1 `
+            -EnvironmentUrl "https://vincent-ai-dev.crm5.dynamics.com" `
+            -SolutionName "VincentAiTest" `
+            -TimeoutMinutes 30
+
       - name: Installer Power Platform CLI
         uses: microsoft/powerplatform-actions/actions-install@v1
         with:
           add-tools-to-path: true
 
+      # Le package est produit par les outils Microsoft, pas reconstruit a la main.
       - name: Exporter la solution Managed
         uses: microsoft/powerplatform-actions/export-solution@v1
         with:
@@ -29,25 +68,17 @@ jobs:
           solution-output-file: VincentAiTest_managed.zip
           managed: true
 
-      - name: Recuperer la version
+      # Remplace l'ancienne lecture Python de la version par PowerShell.
+      # Controle egalement le manifeste de l'archive.
+      - name: Verifier le package et recuperer la version
         id: version
+        shell: pwsh
         run: |
-          python - <<'PY'
-          import zipfile
-          import xml.etree.ElementTree as ET
-          import os
+          ./scripts/Test-SolutionArchive.ps1 `
+            -Path "./VincentAiTest_managed.zip" `
+            -SolutionName "VincentAiTest"
 
-          with zipfile.ZipFile("VincentAiTest_managed.zip") as archive:
-              root = ET.fromstring(archive.read("solution.xml"))
-              version = root.findtext("SolutionManifest/Version")
-
-          if not version:
-              raise RuntimeError("Version introuvable")
-
-          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-              output.write(f"version={version}\n")
-          PY
-
+      # Cette etape ne s'execute que si toutes les precedentes ont reussi.
       - name: Stocker le package
         uses: actions/upload-artifact@v4
         with:
