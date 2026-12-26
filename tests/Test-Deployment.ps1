@@ -26,7 +26,7 @@ function Read-Host { 'O' }
 function Invoke-PowerPlatform { if ($args[0] -eq 'connection') { $lines } }
 function Invoke-GitHub {
     if ($args[0] -eq 'workflow') { return 'https://github.com/example/project/actions/runs/123' }
-    if ($args[0] -eq 'run') { return '{"status":"completed","conclusion":"success","jobs":[]}' }
+    if ($args[0] -eq 'run') { Assert-Deployment ($args[6] -eq 'status,conclusion,jobs') 'format GitHub CLI'; return '{"status":"completed","conclusion":"success","jobs":[]}' }
 }
 $repo='example/project'
 Assert-Deployment ((Start-DeploymentRun export-vindilog.yml @{solution='Lab'}) -eq 123) 'suivi du run'

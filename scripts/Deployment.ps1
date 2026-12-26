@@ -87,7 +87,7 @@ function Start-DeploymentRun($Workflow, $Fields) {
     $deadline = [datetime]::UtcNow.AddMinutes(75)
     $previous = ''
     do {
-        $run = Invoke-GitHub run view $id -R $repo --json status,conclusion,jobs | Out-String | ConvertFrom-Json
+        $run = Invoke-GitHub run view $id -R $repo --json 'status,conclusion,jobs' | Out-String | ConvertFrom-Json
         $step = @($run.jobs.steps | Where-Object status -eq in_progress).name -join ', '
         $state = "$($run.status) $step"
         if ($state -ne $previous) { Write-Host $state; $previous=$state }

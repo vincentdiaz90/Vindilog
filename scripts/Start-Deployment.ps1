@@ -35,7 +35,7 @@ do {
             if (!$task) { throw 'Choix invalide.' }
         }
         if ($task -eq 'History') {
-            Invoke-GitHub run list -R $repo --branch main -L 15 --json displayTitle,createdAt,status,conclusion,url |
+            Invoke-GitHub run list -R $repo --branch main -L 15 --json 'displayTitle,createdAt,status,conclusion,url' |
                 Out-String | ConvertFrom-Json | ForEach-Object { "$($_.createdAt) $($_.displayTitle) $($_.status) $($_.conclusion) $($_.url)" }
             continue
         }
