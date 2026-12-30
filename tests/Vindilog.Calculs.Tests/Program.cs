@@ -252,7 +252,81 @@ internal static class Program
         Run("Image requise pour Delete", () => {
             Throws<InvalidPluginExecutionException>(() => Execute(new ProduitDevis(null, null), new FakeService(), "Delete", 40, new EntityReference("vdl_produitdevis", Guid.NewGuid())));
         });
+        Run("API rentabilité : marge et arrondi du taux sur un devis isolé", () => {
+            var db = new FakeService();
+            var devis = Parent();
+            devis["vdl_prixvente"] = new Money(300m);
+            devis["vdl_coutrevient"] = new Money(200m);
+            var ligne = Line(devis.Id, 300m);
+            ligne["vdl_coutrevienttotal"] = ligne["vdl_coutrevientunitaire"] = new Money(200m);
+            db.Put(ligne);
+            db.Put(devis);
+
+            var result = CalculerMarge(db, devis.Id);
+            Equal(100m, (decimal)result["Marge"]);
+            Equal(33.33m, (decimal)result["TauxRentabilite"]);
+            Equal(100m, devis.GetAttributeValue<Money>("vdl_marge").Value);
+            Equal(33.33m, devis.GetAttributeValue<decimal>("vdl_tauxrentabilite"));
+            Equal(300m, devis.GetAttributeValue<Money>("vdl_prixvente").Value);
+            Assert(db.UpdateCalls == 1, "Une seule mise à jour du devis attendue");
+        });
+        Run("API rentabilité : vente à perte", () => {
+            var db = new FakeService();
+            var devis = Parent();
+            devis["vdl_prixvente"] = new Money(80m);
+            devis["vdl_coutrevient"] = new Money(100m);
+            var ligne = Line(devis.Id, 80m);
+            ligne["vdl_coutrevienttotal"] = ligne["vdl_coutrevientunitaire"] = new Money(100m);
+            db.Put(ligne);
+            db.Put(devis);
+            var result = CalculerMarge(db, devis.Id);
+            Equal(-20m, (decimal)result["Marge"]);
+            Equal(-25m, (decimal)result["TauxRentabilite"]);
+            Equal(-20m, devis.GetAttributeValue<Money>("vdl_marge").Value);
+            Equal(-25m, devis.GetAttributeValue<decimal>("vdl_tauxrentabilite"));
+        });
+        Run("API rentabilité : aucune écriture si les entrées sont invalides", () => {
+            var db = new FakeService();
+            var devis = Parent();
+            db.Put(devis);
+            RefusRentabilite(db, Guid.Empty, "Le paramètre DevisId est invalide.");
+            RefusRentabilite(db, devis.Id, "Le prix de vente et le coût de revient sont obligatoires.");
+            devis["vdl_coutrevient"] = new Money(10m);
+            foreach (var prix in new[] { 0m, -5m }) {
+                devis["vdl_prixvente"] = new Money(prix);
+                RefusRentabilite(db, devis.Id, "Le prix de vente doit être supérieur à zéro.");
+            }
+            Assert(db.UpdateCalls == 0, "Écriture sur un devis invalide");
+        });
         Console.WriteLine("SUCCES : " + count + " scenarios hors ligne.");
+    }
+
+    private static ParameterCollection CalculerMarge(FakeService db, Guid id)
+    {
+        var input = new ParameterCollection { { "DevisId", id } };
+        var output = new ParameterCollection();
+        var user = Guid.NewGuid();
+        var proxy = new InterfaceProxy(typeof(IPluginExecutionContext), call => {
+            switch (call.MethodName) {
+                case "get_InputParameters": return input;
+                case "get_OutputParameters": return output;
+                case "get_UserId": return user;
+                default: throw new NotSupportedException(call.MethodName);
+            }
+        });
+        var context = (IPluginExecutionContext)proxy.GetTransparentProxy();
+        new CalculerRentabilite().Execute(new Provider(db, context));
+        return output;
+    }
+
+    private static void RefusRentabilite(FakeService db, Guid id, string message)
+    {
+        try { CalculerMarge(db, id); }
+        catch (InvalidPluginExecutionException ex) {
+            Assert(ex.Message == message, "Motif inattendu : " + ex.Message);
+            return;
+        }
+        throw new Exception("Le calcul aurait dû échouer");
     }
 
     private static void Run(string nom, Action action) { action(); count++; Console.WriteLine("OK " + nom); }
