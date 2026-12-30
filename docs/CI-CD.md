@@ -8,9 +8,9 @@ Le menu propose une connexion GitHub si nécessaire. Si la découverte PAC écho
 
 | Choix | Comportement |
 |---|---|
-| 1 | Choisir une source et une solution non gérée. Après confirmation, compléter ses dépendances dans DEV, exporter le ZIP Managed et suivre le job. |
+| 1 | Choisir une source et une solution non gérée. Choisir les cibles de référence pour le calcul de version. Après confirmation, appliquer la version, compléter ses dépendances dans DEV, exporter le ZIP Managed et suivre le job. |
 | 2 | Choisir un export réussi et non expiré sur main. Sélectionner une ou plusieurs cibles par numéro, séparées par des virgules. |
-| 3 | Exporter puis appuyer sur Entrée ou O pour conserver le nouvel artefact. N liste les exports précédents réussis et non expirés de la même solution, du plus récent au plus ancien. Saisir leur numéro avant de choisir les destinations. 0 annule le déploiement et conserve le nouvel export sur GitHub. |
+| 3 | Choisir les cibles avant l’export. Exporter puis appuyer sur Entrée ou O pour conserver le nouvel artefact. N liste les exports précédents réussis et non expirés de la même solution, du plus récent au plus ancien. Sélectionner un numéro pour garder les mêmes destinations. 0 annule le déploiement et conserve le nouvel export sur GitHub. |
 | 4 | Afficher les quinze dernières exécutions sur main et leurs liens. |
 | 5 | Diagnostiquer en lecture seule les solutions, la version cible, les références visibles et les variables requises. |
 | 6 | Préparer les paramètres pour un artefact et ses destinations sans importer. |
@@ -26,10 +26,16 @@ Saisir les valeurs de destination demandées (saisie masquée). Après confirmat
 
 Le mode required exige ce secret. Le mode native, sur choix explicite, laisse Dataverse gérer les paramètres sans fichier. Le mode auto du workflow utilise le secret si disponible. Un import réussi ne garantit pas que les flux et connecteurs sont opérationnels.
 
+## Version automatique
+
+Les choix 1 et 3 comparent la version source aux cibles sélectionnées. Si aucune ne possède la solution ou si la source est déjà plus récente, la version est conservée. Sinon, le dernier nombre de la version cible la plus élevée augmente de 1. Le choix 1 ne déclenche aucun import.
+
+GitHub relit les versions avant de modifier la solution non gérée. Un écart avec la prévision du menu interrompt le job. La mise à jour persiste même si l’export échoue ensuite ou si le déploiement est annulé. Le ZIP doit porter la version prévue. Les anciens artefacts restent inchangés. Si une cible les refuse, relancer le choix 3. Dans le workflow Export, cocher `preview` pour un calcul en lecture seule.
+
 ## Contrôles et administration
 
 - Le menu découvre les sources à chaque lancement avec `pac env list`. Sélectionner une organisation pour afficher ses solutions personnalisées non gérées. En ligne de commande, `-Source` accepte le nom complet, l’URL ou l’identifiant PAC. Dans GitHub Actions, saisir l’URL HTTPS de l’organisation Dataverse. L’identité fédérée doit pouvoir y lire la solution et compléter ses dépendances.
 - Seules les destinations restent limitées par `scripts/environments.json`. Le menu et le workflow excluent la source inscrite dans le nom des nouveaux artefacts. Pour les anciens, vérifier manuellement la provenance. Limiter les droits de l’application aux organisations prévues. Pour une autre organisation, adapter la fédération, les identifiants Entra et les droits Dataverse des workflows.
-- Les prérequis externes versionnés doivent être installés en Managed à une version au moins égale. Les contrôles natifs de Dataverse restent actifs. Le pipeline refuse une cible non gérée ou plus récente et confirme après import le nom unique, le statut Managed et la version exacte. Une réimportation de version identique reste possible.
+- Les prérequis externes versionnés doivent être installés en Managed à une version au moins égale. Les contrôles natifs de Dataverse restent actifs. Le pipeline refuse une cible non gérée ou plus récente et confirme après import le nom unique, le statut Managed et la version exacte. Un import exige une version strictement supérieure à celle déjà installée.
 - Pour contrôler une version déjà installée sans importer, sélectionner `verify_only` dans le workflow Deploy. Les étapes de préparation du secret et d’import seront ignorées.
 - Tests hors ligne exécutés aussi par la CI sur push et pull request avec `./scripts/Resolve-SolutionDependencies.ps1 -SelfTest`, `./tests/Test-Cicd.ps1` et `./tests/Test-Deployment.ps1`.

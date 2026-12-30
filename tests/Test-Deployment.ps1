@@ -92,6 +92,41 @@ $rows = @()
 $rows = @(@{uniquename='Lab';version='1.0.0.2';ismanaged=$true})
 & $verify $config.targets.test Lab 1.0.0.2
 Assert-Refused { & $verify $config.targets.test Lab 1.0.0.1 -BeforeImport } 'récente'
+Assert-Refused { & $verify $config.targets.test Lab 1.0.0.2 -BeforeImport } 'identique'
 $rows[0].ismanaged=$false
 Assert-Refused { & $verify $config.targets.test Lab 1.0.0.2 } 'incompatible'
 Write-Host 'Tests du menu et des contrôles Dataverse réussis.'
+$calc = "$root/Get-ExportVersion.ps1"
+Assert-Deployment ((& $calc 1.0.0.15 @()) -eq [version]'1.0.0.15') 'première installation'
+Assert-Deployment ((& $calc 1.0.0.15 @('1.0.0.14')) -eq [version]'1.0.0.15') 'source en avance'
+Assert-Deployment ((& $calc 1.0.0.15 @('1.0.0.15')) -eq [version]'1.0.0.16') 'égalité'
+Assert-Deployment ((& $calc 1.0.0.0 @('1.0.0.9','2.0.0.10','2.0.0.9')) -eq [version]'2.0.0.11') 'maximum numérique'
+Assert-Refused { & $calc 1.0.0.1 @('1.0') } 'invalide'
+& {
+    $state = @{writes=0;version='1.0.0.0';target='1.0.0.1'}
+    $dev = 'https://source.crm.dynamics.com'
+    function Invoke-RestMethod {
+        param($Uri,$Method,$Body,$Headers,$MaximumRedirection,$TimeoutSec,$ContentType)
+        if ($Method -eq 'Patch') {
+            if (!$Uri.StartsWith("$dev/") -or $Headers['If-Match'] -ne 'etag') { throw 'Mauvaise écriture' }
+            $state.writes++
+            $state.version = ($Body | ConvertFrom-Json).version
+            return
+        }
+        if ($Uri.StartsWith("$dev/")) {
+            return @{value=@(@{solutionid=[guid]::Empty;uniquename='Lab';version=$state.version;ismanaged=$false;'@odata.etag'='etag'})}
+        }
+        if (!$state.target) { return @{value=@()} }
+        @{value=@(@{uniquename='Lab';version=$state.target;ismanaged=$true})}
+    }
+    $plan = "$root/Set-ExportVersion.ps1"
+    & $plan $dev Lab test -Preview
+    Assert-Refused { & $plan $dev Lab test -ExpectedVersion '1.0.0.1' } 'confirmation'
+    Assert-Deployment ($state.writes -eq 0) 'simulation et refus sans écriture'
+    & $plan $dev Lab test -ExpectedVersion '1.0.0.2'
+    & $plan $dev Lab test
+    $state.target = $null
+    & $plan $dev Lab test
+    Assert-Deployment ($state.writes -eq 1 -and $state.version -eq '1.0.0.2') 'mise à jour source unique'
+}
+Write-Host 'Tests de version réussis.'

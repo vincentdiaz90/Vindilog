@@ -113,6 +113,7 @@ jobs:
           ./scripts/Test-SolutionArchive.ps1 -Path 'artifacts/${{ steps.config.outputs.solution }}_managed.zip' -SolutionName '${{ steps.config.outputs.solution }}' -TargetUrl '${{ steps.config.outputs.url }}'
 
       - name: Verifier la version avant import
+        if: ${{ inputs.verify_only == false }}
         shell: pwsh
         run: ./scripts/Test-InstalledSolution.ps1 -Url '${{ steps.config.outputs.url }}' -Solution '${{ steps.config.outputs.solution }}' -Version '${{ steps.package.outputs.version }}' -BeforeImport
 

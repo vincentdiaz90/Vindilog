@@ -48,6 +48,16 @@ function Get-DeploymentEnvironments($Lines, $Group, $Config, [string]$ExcludeUrl
     }
 }
 
+function Select-DeploymentTargets($inventory, $config, $Targets, $SourceUrl) {
+    $destinations = @(Get-DeploymentEnvironments $inventory targets $config -ExcludeUrl $SourceUrl)
+    if (!$destinations.Count) { throw "Aucune destination autorisée distincte de la source sélectionnée." }
+    if ($Targets) {
+        $selected = @($destinations | Where-Object Alias -in $Targets)
+        if ($selected.Count -ne $Targets.Count) { throw 'Cible inconnue, répétée ou inaccessible.' }
+    } else { $selected = @(Select-DeploymentItem $destinations 'Numéro de destination (plusieurs numéros possibles, séparés par des virgules)' -Multiple) }
+    $selected
+}
+
 function Get-DeploymentSolutions($Lines) {
     foreach ($line in $Lines) {
         if ($line -match '^\s*([a-z0-9_]+)\s+(.+?)\s+(\d+(?:\.\d+){1,3})\s+(False|Vrai|True|Faux)\s*$') {
@@ -103,7 +113,7 @@ function Select-ExportArtifact($NewArtifact) {
             Write-Host 'Aucun export précédent valide et non expiré pour cette solution.'
             continue
         }
-        Write-Host 'Une cible qui possède déjà une version plus récente refusera cet import.'
+        Write-Host 'La version doit être strictement supérieure à celle de la cible.'
         return Select-DeploymentItem $older 'Numéro du paquet à déployer'
     }
 }
@@ -225,7 +235,10 @@ function Invoke-DeploymentTargets($selected, $artifact, $template, $task) {
                 Where-Object Name -eq $artifact.Solution
             if ($current) {
                 Write-Host "$($destination.Alias) : $($current.Label) Managed=$($current.Managed)"
-                if (!$current.Managed -or [version]$current.Version -gt [version]$artifact.Version) {
+                if ($task -in 'Deploy','Both' -and [version]$current.Version -ge [version]$artifact.Version) {
+                    throw 'Artefact identique ou plus ancien. Utilisez le choix 3 pour générer une version supérieure.'
+                }
+                if (!$current.Managed) {
                     throw 'Conflit avec la solution déjà installée.'
                 }
             }

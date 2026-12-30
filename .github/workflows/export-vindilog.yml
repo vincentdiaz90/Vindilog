@@ -7,6 +7,17 @@ name: Vindilog - Export solution
         type: string
         description: URL HTTPS Dataverse de la source
         required: true
+      targets:
+        type: string
+        description: Alias des destinations séparés par des virgules
+        required: true
+      expected_version:
+        type: string
+        description: Version prévue par le menu (facultatif)
+      preview:
+        type: boolean
+        description: Calcul seul sans modifier ni exporter la source
+        default: false
       solution:
         type: string
         default: VincentAiTest
@@ -19,7 +30,7 @@ permissions:
 
 # Eviter deux resolutions/export simultanes de la meme source.
 concurrency:
-  group: vindilog-export-${{ inputs.source }}
+  group: vindilog-export-${{ inputs.solution }}
   cancel-in-progress: false
 
 jobs:
@@ -60,9 +71,20 @@ jobs:
           tenant-id: 36182359-7f4f-4a8d-91fb-4d3362c04c77
           allow-no-subscriptions: true
 
+      - name: Calculer et appliquer la version
+        id: plan
+        shell: pwsh
+        env:
+          TARGETS: ${{ inputs.targets }}
+          EXPECTED: ${{ inputs.expected_version }}
+          PREVIEW: ${{ inputs.preview }}
+        run: |
+          ./scripts/Set-ExportVersion.ps1 -SourceUrl '${{ steps.config.outputs.url }}' -Solution '${{ steps.config.outputs.solution }}' -Targets $env:TARGETS -ExpectedVersion $env:EXPECTED -Preview:($env:PREVIEW -eq 'true')
+
       # Controle et complete la solution source avant son export.
       # TimeoutMinutes limite la duree, jamais la profondeur du graphe.
       - name: Resoudre les dependances Dataverse
+        if: ${{ inputs.preview == false }}
         shell: pwsh
         run: |
           ./scripts/Resolve-SolutionDependencies.ps1 `
@@ -71,12 +93,14 @@ jobs:
             -TimeoutMinutes 30
 
       - name: Installer Power Platform CLI
+        if: ${{ inputs.preview == false }}
         uses: microsoft/powerplatform-actions/actions-install@v1
         with:
           add-tools-to-path: true
 
       # Le package est produit par les outils Microsoft, pas reconstruit a la main.
       - name: Exporter la solution Managed
+        if: ${{ inputs.preview == false }}
         uses: microsoft/powerplatform-actions/export-solution@v1
         with:
           environment-url: ${{ steps.config.outputs.url }}/
@@ -89,6 +113,7 @@ jobs:
       # Remplace l'ancienne lecture Python de la version par PowerShell.
       # Controle egalement le manifeste de l'archive.
       - name: Verifier le package et recuperer la version
+        if: ${{ inputs.preview == false }}
         id: version
         shell: pwsh
         run: |
@@ -96,8 +121,13 @@ jobs:
             -Path "./${{ steps.config.outputs.solution }}_managed.zip" `
             -SolutionName "${{ steps.config.outputs.solution }}"
 
+      - name: Verifier la version reelle du ZIP
+        if: ${{ inputs.preview == false && steps.plan.outputs.version != steps.version.outputs.version }}
+        run: exit 1
+
       # Cette etape ne s'execute que si toutes les precedentes ont reussi.
       - name: Stocker le package
+        if: ${{ inputs.preview == false }}
         uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.config.outputs.solution }}-managed-${{ steps.version.outputs.version }}-${{ github.run_number }}-${{ github.run_attempt }}-from-${{ steps.config.outputs.hostName }}

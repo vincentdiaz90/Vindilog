@@ -65,8 +65,22 @@ do {
                 $available.Label | Write-Host
             } else {
                 $chosen = if ($Solution -and $available.Count -eq 1) { $available[0] } else { Select-DeploymentItem $available 'Solution non gérée' }
-                if ((Read-Host "Compléter les dépendances dans $($from.Label) et exporter $($chosen.Name) ? (O/N)") -ne 'O') { continue }
-                $exportRun = Start-DeploymentRun export-vindilog.yml @{source=$from.Url;solution=$chosen.Name}
+                $selected = @(Select-DeploymentTargets $inventory $config $Targets $from.Url)
+                $versions = @()
+                foreach ($destination in $selected) {
+                    $installed = @(Get-DeploymentSolutions (Invoke-PowerPlatform solution list --environment $destination.Url) |
+                        Where-Object Name -eq $chosen.Name)
+                    if (!$installed.Count) { Write-Host "$($destination.Alias) : solution non détectée"; continue }
+                    if ($installed.Count -ne 1 -or !$installed[0].Managed) { throw "Cible incompatible : $($destination.Alias)." }
+                    $versions += [version]$installed[0].Version
+                    Write-Host "$($destination.Alias) : $($installed[0].Version)"
+                }
+                $planned = & "$PSScriptRoot/Get-ExportVersion.ps1" -SourceVersion $chosen.Version -TargetVersions $versions
+                Write-Host "Version source $($chosen.Version) → version à exporter $planned"
+                if ((Read-Host "Appliquer cette version dans $($from.Name), compléter les dépendances et exporter $($chosen.Name) ? (O/N)") -ne 'O') { continue }
+                $exportRun = Start-DeploymentRun export-vindilog.yml @{
+                    source=$from.Url; solution=$chosen.Name; targets=($selected.Alias -join ','); expected_version="$planned"
+                }
                 if ($task -eq 'Export') { continue }
             }
         }
@@ -84,12 +98,11 @@ do {
             }
         } else { $artifact = Select-DeploymentItem $items 'Artefact' }
         Write-Host "Artefact sélectionné : $($artifact.Label)"
-        $destinations = @(Get-DeploymentEnvironments $inventory targets $config -ExcludeUrl $artifact.SourceUrl)
-        if (!$destinations.Count) { throw "Aucune destination autorisée distincte de la source de cet artefact." }
-        if ($Targets) {
-            $selected = @($destinations | Where-Object Alias -in $Targets)
-            if ($selected.Count -ne $Targets.Count) { throw 'Cible inconnue, répétée ou inaccessible.' }
-        } else { $selected = @(Select-DeploymentItem $destinations 'Numéro de destination (plusieurs numéros possibles, séparés par des virgules)' -Multiple) }
+        if (!$exportRun) {
+            $selected = @(Select-DeploymentTargets $inventory $config $Targets $artifact.SourceUrl)
+        } elseif ($artifact.SourceUrl -and $artifact.SourceUrl -in $selected.Url) {
+            throw 'Une destination est la source de cet ancien artefact. Utilisez le choix 2 pour changer de destination.'
+        }
         $template = Get-DeploymentTemplate $artifact
         Invoke-DeploymentTargets $selected $artifact $template $task
     } catch {

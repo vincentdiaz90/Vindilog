@@ -1,4 +1,4 @@
-#requires -Version 7.0
+﻿#requires -Version 7.0
 param(
     [Parameter(Mandatory)][ValidatePattern('\Ahttps://[a-z0-9-]+\.crm\d*\.dynamics\.com\z')][string]$Url,
     [Parameter(Mandatory)][ValidatePattern('\A[a-z0-9_]+\z')][string]$Solution,
@@ -20,6 +20,7 @@ for ($attempt=1; $attempt -le 6; $attempt++) {
         $installed = [version]$item.version
         if ($installed -gt $Version) { throw "Version plus récente déjà installée ($installed)." }
         if ($installed -eq $Version) {
+            if ($BeforeImport) { throw 'Version identique déjà installée. Un nouvel export est nécessaire.' }
             Write-Host "Solution Managed vérifiée : $Solution $Version"
             return
         }
