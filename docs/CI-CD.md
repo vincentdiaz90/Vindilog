@@ -4,16 +4,19 @@ Depuis la racine du clone GitHub, ouvrir Windows PowerShell 5.1 ou PowerShell 7 
 
 ## Premier lancement
 
-Le menu propose une connexion GitHub si nécessaire. Si la découverte PAC échoue, il propose une authentification Microsoft. Le profil PAC local sert à l'inventaire. Sur GitHub, les jobs utilisent leur propre identité fédérée Entra et l’environnement GitHub vindilog-test. Une autorisation accordée au développeur ne confère aucun droit supplémentaire au job.
+Le menu propose une connexion GitHub si nécessaire. Si la découverte PAC échoue, il propose une authentification Microsoft. Le profil PAC local sert à l'inventaire. Sur GitHub, les jobs utilisent leur propre identité fédérée Entra et l’environnement GitHub `vindilog-<alias>` (`vindilog-test` pour DEV et TEST). Une autorisation accordée au développeur ne confère aucun droit supplémentaire au job.
 
 | Choix | Comportement |
 |---|---|
-| 1 | Choisir une source et une solution non gérée. Choisir les cibles de référence pour le calcul de version. Après confirmation, appliquer la version, compléter ses dépendances dans DEV, exporter le ZIP Managed et suivre le job. |
+| 1 | Choisir une source et une solution non gérée. Choisir les cibles de référence pour le calcul de version. Après confirmation, compléter les dépendances, comparer le contenu, créer ou réutiliser le paquet et le sauvegarder sur ce PC. |
 | 2 | Choisir un export réussi et non expiré sur main. Sélectionner une ou plusieurs cibles par numéro, séparées par des virgules. |
-| 3 | Choisir les cibles avant l’export. Exporter puis appuyer sur Entrée ou O pour conserver le nouvel artefact. N liste les exports précédents réussis et non expirés de la même solution, du plus récent au plus ancien. Sélectionner un numéro pour garder les mêmes destinations. 0 annule le déploiement et conserve le nouvel export sur GitHub. |
+| 3 | Choisir les cibles avant l’export. Exporter puis appuyer sur Entrée ou O pour conserver l’artefact proposé. N liste les exports précédents réussis et non expirés de la même solution, du plus récent au plus ancien. Sélectionner un numéro pour garder les mêmes destinations. 0 annule le déploiement et conserve le nouvel export sur GitHub. |
 | 4 | Afficher les quinze dernières exécutions sur main et leurs liens. |
 | 5 | Diagnostiquer en lecture seule les solutions, la version cible, les références visibles et les variables requises. |
 | 6 | Préparer les paramètres pour un artefact et ses destinations sans importer. |
+| 7 | Promouvoir le même artefact vers une cible disposant d’un prédécesseur et d’une autorisation. |
+| 8 | Sauvegarder un artefact GitHub encore disponible, sans connexion PAC. |
+| 9 | Extraire et reconstruire localement les sources non gérées pour une revue Git. |
 | 0 | Quitter. |
 
 Chaque import demande confirmation. Les cibles sont traitées successivement et une erreur est signalée sans annuler les autres. Interrompre le terminal ne stoppe pas un job lancé. Vérifier l’historique avant de relancer. Les anciennes commandes `./scripts/Deploy-Test.ps1` et `./scripts/Deploy-Test.ps1 -Export` restent disponibles pour VincentAiTest.
@@ -28,9 +31,13 @@ Le mode required exige ce secret. Le mode native, sur choix explicite, laisse Da
 
 ## Version automatique
 
-Les choix 1 et 3 comparent la version source aux cibles sélectionnées. Si aucune ne possède la solution ou si la source est déjà plus récente, la version est conservée. Sinon, le dernier nombre de la version cible la plus élevée augmente de 1. Le choix 1 ne déclenche aucun import.
+Les choix 1 et 3 et le workflow contrôlent les destinations avant la publication.
 
-GitHub relit les versions avant de modifier la solution non gérée. Un écart avec la prévision du menu interrompt le job. La mise à jour persiste même si l’export échoue ensuite ou si le déploiement est annulé. Le ZIP doit porter la version prévue. Les anciens artefacts restent inchangés. Si une cible les refuse, relancer le choix 3. Dans le workflow Export, cocher `preview` pour un calcul en lecture seule.
+- Si la source est en retard sur une cible ou sur le dernier paquet disponible de cette source, réconcilier les modifications. Augmenter le numéro seul risquerait de réintroduire une ancienne fonctionnalité.
+- À version égale au dernier paquet, un contenu identique réutilise son identifiant. La comparaison ignore l’ordre et les dates des entrées ZIP. Une différence dans un fichier compte comme un changement.
+- Pour un nouveau contenu à la version de la cible la plus élevée, augmenter sa révision de 1 dans DEV et réexporter. Une version source déjà supérieure est conservée. Si cette version a déjà été publiée avec un autre contenu, le job bloque la collision et demande une révision manuelle.
+- GitHub relit les versions et contrôle la concurrence avant l’écriture. Les dépendances ajoutées et la version appliquée dans DEV persistent même en cas d’échec ultérieur. Ne jamais retoucher le ZIP. Les artefacts existants restent inchangés.
+- `preview` calcule la version théorique. `compare_only` exporte pour comparaison sans compléter les dépendances, modifier la version ou publier. Ces modes ne créent aucune preuve de déploiement.
 
 ## Contrôles et administration
 
@@ -49,3 +56,48 @@ Les jobs avec OIDC se lancent manuellement sur main. Le diagnostic OIDC se limit
 Exécuter `./tests/Test-WorkflowSecurity.ps1` sous PowerShell 7. Ce test vérifie les règles de sélection des sources et la forme des workflows actuels. Il ne remplace pas les protections GitHub. Pour valider en ligne sans modifier Dataverse, utiliser le diagnostic OIDC, Export avec `preview`, puis Deploy avec `verify_only` sur une version déjà installée.
 
 Le dépôt privé ne dispose pas de protection native de main lors de cette étape. Une personne pouvant modifier les workflows peut changer les contrôles. Les jobs DEV et TEST partagent encore l’environnement GitHub vindilog-test et l’identité Entra. Avant toute cible de production, créer des identités et relations fédérées distinctes, limiter les droits Dataverse, restreindre les branches autorisées et imposer une validation indépendante. Ne pas renommer l’environnement GitHub sans adapter la fédération.
+
+## CI et contenu livré
+
+Chaque push et demande de fusion déclenche les tests PowerShell et JavaScript, la compilation et les tests C# ainsi que les vérifications de la Code App. Les workflows Export et Deploy vérifient la réussite de la CI du commit exact de main. Attendre la fin de la CI avant de les lancer.
+
+Le ZIP Managed provient de Dataverse. Le commit atteste la version des scripts exécutés. Il ne garantit pas que le code compilé en CI est installé dans DEV. Publier et vérifier les personnalisations dans DEV avant de préparer la livraison. Le choix 9 extrait les fichiers sous `Documents/Vindilog-Sauvegardes/Sources`. Comparer le dossier src à `solutions/<solution>`, examiner les valeurs d’environnement, les données et les secrets puis versionner uniquement les changements voulus.
+
+L’analyse Microsoft Solution Checker est facultative. Configurer `VINDILOG_CHECKER_GEO` uniquement après validation de la région du service et des droits. Les nouvelles publications passent alors par Checker avant stockage. Une erreur d’analyse interrompt le job. Examiner le rapport pour les constats de qualité. Aucune politique de sévérité personnalisée n’est appliquée.
+
+## Promotion et preuves
+
+TEST est la seule cible initiale. Avant d’ajouter une étape, déclarer son URL HTTPS dans `targets` et son prédécesseur dans `predecessors` de `scripts/environments.json`. Pour UAT, utiliser `"predecessors": {"uat": "test"}`. Créer l’environnement GitHub vindilog-uat avec sa fédération OIDC et ses variables `DATAVERSE_APP_ID` et `DATAVERSE_TENANT_ID`. Prévoir séparément la lecture des versions par le job d’export.
+
+1. Déployer le paquet en TEST. Relever l’identifiant de l’artefact `receipt-test-<id du paquet>-<exécution>` produit après les contrôles et le SHA-256 du ZIP interne indiqué dans le manifeste `release-<id du paquet>`.
+2. Après validation fonctionnelle, renseigner la variable GitHub de destination `PROMOTE_UAT_VDL_ALMLAB` selon cet exemple fictif. Restreindre sa modification aux responsables habilités. Une variable modifiable par le développeur ne garantit pas une approbation indépendante.
+
+```json
+{
+  "target": "uat",
+  "targetUrl": "https://organisation.crm5.dynamics.com",
+  "solution": "vdl_ALMLab",
+  "artifactId": 123,
+  "sha256": "<empreinte du ZIP interne>",
+  "receiptId": 456,
+  "expires": "<date future UTC au format ISO 8601>",
+  "decision": "approved"
+}
+```
+
+3. Utiliser le choix 7 avec le même identifiant de paquet. Le workflow vérifie aussi les promotions demandées hors menu. Les paquets sans manifeste sont réservés à TEST. Une version déjà présente est ignorée par le menu. Une vérification seule ne crée jamais de reçu d’import.
+4. Tester les parcours applicatifs et les flux après import. Les contrôles automatiques de configuration ne simulent pas les interactions métier.
+
+## Conservation et reprise
+
+GitHub conserve les paquets jusqu’à 90 jours. Les choix 1 et 3 sauvegardent le conteneur GitHub et une fiche JSON dans `Documents/Vindilog-Sauvegardes/Artefacts`. Le choix 8 permet de réessayer après une panne locale. Pour les exports déclenchés directement depuis GitHub, utiliser aussi le choix 8. Protéger les copies comme les sources.
+
+Comparer le SHA-256 du conteneur à la propriété `digest` et celui du ZIP Managed interne à `packageSHA256`. La copie locale ne prolonge pas la validité du manifeste ni du reçu sur GitHub. Un identifiant expiré ne peut plus être promu. Pour corriger une livraison, reprendre les sources vérifiées, appliquer le correctif dans DEV puis publier et tester une version supérieure.
+
+### Incident après import
+
+1. Suspendre les promotions en retirant les autorisations GitHub concernées. Vérifier les exécutions en cours et l’état réel de l’import dans Dataverse avant de relancer.
+2. Conserver l’identifiant du paquet, les liens des exécutions, la version cible et le premier contrôle en échec. Une erreur de vérification peut survenir après une écriture réussie.
+3. Si la version est installée, corriger les paramètres dans la cible et relancer `verify_only`. Cette vérification ne produit pas de reçu rétroactif. Pour une cible où l’import n’a pas eu lieu, sélectionner le même paquet avec le choix 2 et uniquement les destinations en échec.
+4. En cas de régression, repartir des dernières sources validées et livrer un correctif de version supérieure. Le workflow ne demande aucune opération de suppression par Upgrade. Traiter les suppressions et restaurations de données séparément, avec inventaire des dépendances, sauvegarde vérifiée et autorisation explicite.
+5. Consigner le délai de résolution, les cibles touchées et le test à ajouter avant de rétablir les promotions.

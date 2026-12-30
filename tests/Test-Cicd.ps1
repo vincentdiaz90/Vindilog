@@ -36,6 +36,8 @@ try {
     Assert-Rejected { & $select sources test Demo } 'non autorise'
     Write-TestArchive @()
     & $check $archive Demo
+    & $check $archive Demo -ExpectedVersion '1.0.0.0'
+    Assert-Rejected { & $check $archive Demo -ExpectedVersion '1.0.0.1' } 'Version inattendue'
     Assert-Rejected { & $check $archive Other } 'correspond'
     Write-TestArchive @() 0
     Assert-Rejected { & $check $archive Demo } 'Managed'
@@ -58,4 +60,32 @@ try {
 } finally {
     $env:GITHUB_OUTPUT = $output
     [IO.File]::Delete($archive)
+}
+
+# Simuler GitHub sans réseau ni jeton.
+$ref = $env:GITHUB_REF
+$sha = $env:GITHUB_SHA
+try {
+    $env:GITHUB_REF = 'refs/heads/main'
+    $env:GITHUB_SHA = 'a' * 40
+    $ci = "$root/Test-CommitCI.ps1"
+    $run = @{head_sha=$env:GITHUB_SHA;status='completed';conclusion='success'}
+    function gh {
+        $script:LASTEXITCODE = 0
+        @{workflow_runs=@($run)} | ConvertTo-Json -Depth 4
+    }
+    & $ci
+    $run.status = 'in_progress'
+    Assert-Rejected { & $ci } 'Attendre ou corriger'
+    $run.status = 'completed'
+    $run.conclusion = 'failure'
+    Assert-Rejected { & $ci } 'Attendre ou corriger'
+    $run.conclusion = 'success'
+    $run.head_sha = 'b' * 40
+    Assert-Rejected { & $ci } 'Attendre ou corriger'
+    $env:GITHUB_REF = 'refs/heads/dev'
+    Assert-Rejected { & $ci } 'Git invalide'
+} finally {
+    $env:GITHUB_REF = $ref
+    $env:GITHUB_SHA = $sha
 }
