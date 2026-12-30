@@ -55,7 +55,17 @@ Les jobs avec OIDC se lancent manuellement sur main. Le diagnostic OIDC se limit
 
 Exécuter `./tests/Test-WorkflowSecurity.ps1` sous PowerShell 7. Ce test vérifie les règles de sélection des sources et la forme des workflows actuels. Il ne remplace pas les protections GitHub. Pour valider en ligne sans modifier Dataverse, utiliser le diagnostic OIDC, Export avec `preview`, puis Deploy avec `verify_only` sur une version déjà installée.
 
-Le dépôt privé ne dispose pas de protection native de main lors de cette étape. Une personne pouvant modifier les workflows peut changer les contrôles. Les jobs DEV et TEST partagent encore l’environnement GitHub vindilog-test et l’identité Entra. Avant toute cible de production, créer des identités et relations fédérées distinctes, limiter les droits Dataverse, restreindre les branches autorisées et imposer une validation indépendante. Ne pas renommer l’environnement GitHub sans adapter la fédération.
+Le dépôt est public. La branche main impose une Pull Request à jour et les contrôles tests, plugins et code-app, administrateurs inclus. Aucun autre approbateur n’est exigé pour ce dépôt individuel. Les déploiements GitHub vindilog-test et vindilog-dev sont réservés aux branches protégées.
+
+Les artefacts GitHub d’un dépôt public sont téléchargeables par d’autres utilisateurs. Avant une publication, vérifier le contenu du ZIP, les journaux et les métadonnées. La variable de dépôt `VINDILOG_PUBLIC_SOLUTIONS` liste les noms uniques autorisés séparés par des virgules. Seule la solution pilote est autorisée initialement. Les modes preview et compare_only ne publient aucun ZIP. Cette restriction ne retire aucun fichier historique.
+
+La CI compile les tests sans signature. Pour une livraison signée, fournir la clé privée hors Git au projet local. Considérer la clé historique comme exposée et préparer la migration de l’assembly et de ses étapes avant toute réutilisation en production.
+
+### Séparer la fédération DEV
+
+Par défaut, les jobs utilisent encore la fédération historique vindilog-test. Pour activer la séparation, créer une application Entra dédiée et une relation fédérée GitHub pour `repo:vincentdiaz90/Vindilog:environment:vindilog-dev`. Accorder les droits d’export sur DEV et la lecture des versions sur les destinations. Définir DATAVERSE_APP_ID et DATAVERSE_TENANT_ID dans vindilog-dev. Configurer séparément l’identité TEST dans vindilog-test. Définir ensuite la variable de dépôt `VINDILOG_SEPARATE_DEV=true`. Exécuter le diagnostic OIDC puis un export preview. Vérifier les droits effectifs avant de retirer les anciens droits DEV du compte TEST.
+
+Après import, les flux cloud de catégorie 5 doivent retrouver leur état exporté. Le contrôle exige une ressource pour chaque flux actif. Un écart bloque le reçu et demande une vérification manuelle des connexions. Aucun flux métier n’est déclenché par ce contrôle.
 
 ## CI et contenu livré
 

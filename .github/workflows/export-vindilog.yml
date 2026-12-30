@@ -45,9 +45,7 @@ jobs:
     # Limite de duree du JOB, distincte du nombre de passages de resolution.
     timeout-minutes: 60
 
-    # Conserve le nom utilise par ton credential federe actuel.
-    # Ne pas le changer sans adapter la configuration Entra ID.
-    environment: vindilog-test
+    environment: ${{ vars.VINDILOG_SEPARATE_DEV == 'true' && 'vindilog-dev' || 'vindilog-test' }}
 
     steps:
       - name: Recuperer les scripts du depot
@@ -69,6 +67,16 @@ jobs:
           SOLUTION: ${{ inputs.solution }}
         run: ./scripts/Select-Environment.ps1 -Group sources -AliasName $env:SOURCE -Solution $env:SOLUTION
 
+      - name: Vérifier le périmètre de publication des artefacts publics
+        if: ${{ !github.event.repository.private && !inputs.preview && !inputs.compare_only }}
+        shell: pwsh
+        env:
+          ALLOWED: ${{ vars.VINDILOG_PUBLIC_SOLUTIONS }}
+          SOLUTION: ${{ steps.config.outputs.solution }}
+        run: |
+          $names = @($env:ALLOWED -split '[,\r\n]' | ForEach-Object { $_.Trim() })
+          if ($env:SOLUTION -cnotin $names) { throw 'Publication publique non autorisée pour cette solution.' }
+
       - name: Autoriser la source avant tout acces Dataverse
         shell: pwsh
         env:
@@ -85,8 +93,8 @@ jobs:
       - name: Authentification federée Entra ID
         uses: azure/login@514eba5804f0f7e4d1ff10eb33856fe14bc5f3f2 # v2
         with:
-          client-id: f7203e38-21a2-4c7b-b97a-6ce95ee08f73
-          tenant-id: 36182359-7f4f-4a8d-91fb-4d3362c04c77
+          client-id: ${{ vars.DATAVERSE_APP_ID || (vars.VINDILOG_SEPARATE_DEV != 'true' && 'f7203e38-21a2-4c7b-b97a-6ce95ee08f73') || '' }}
+          tenant-id: ${{ vars.DATAVERSE_TENANT_ID || '36182359-7f4f-4a8d-91fb-4d3362c04c77' }}
           allow-no-subscriptions: true
 
       - name: Vérifier les versions en lecture seule
@@ -123,8 +131,8 @@ jobs:
         uses: microsoft/powerplatform-actions/export-solution@d91d4b677db8335c09ca2d3846898a7332a0ab30 # v1
         with:
           environment-url: ${{ steps.config.outputs.url }}/
-          app-id: f7203e38-21a2-4c7b-b97a-6ce95ee08f73
-          tenant-id: 36182359-7f4f-4a8d-91fb-4d3362c04c77
+          app-id: ${{ vars.DATAVERSE_APP_ID || (vars.VINDILOG_SEPARATE_DEV != 'true' && 'f7203e38-21a2-4c7b-b97a-6ce95ee08f73') || '' }}
+          tenant-id: ${{ vars.DATAVERSE_TENANT_ID || '36182359-7f4f-4a8d-91fb-4d3362c04c77' }}
           solution-name: ${{ steps.config.outputs.solution }}
           solution-output-file: ${{ steps.config.outputs.solution }}_managed.zip
           managed: true
@@ -161,8 +169,8 @@ jobs:
         uses: microsoft/powerplatform-actions/export-solution@d91d4b677db8335c09ca2d3846898a7332a0ab30 # v1
         with:
           environment-url: ${{ steps.config.outputs.url }}/
-          app-id: f7203e38-21a2-4c7b-b97a-6ce95ee08f73
-          tenant-id: 36182359-7f4f-4a8d-91fb-4d3362c04c77
+          app-id: ${{ vars.DATAVERSE_APP_ID || (vars.VINDILOG_SEPARATE_DEV != 'true' && 'f7203e38-21a2-4c7b-b97a-6ce95ee08f73') || '' }}
+          tenant-id: ${{ vars.DATAVERSE_TENANT_ID || '36182359-7f4f-4a8d-91fb-4d3362c04c77' }}
           solution-name: ${{ steps.config.outputs.solution }}
           solution-output-file: ${{ steps.config.outputs.solution }}_managed.zip
           managed: true
@@ -187,8 +195,8 @@ jobs:
         uses: microsoft/powerplatform-actions/check-solution@d91d4b677db8335c09ca2d3846898a7332a0ab30 # v1
         with:
           environment-url: ${{ steps.config.outputs.url }}/
-          app-id: f7203e38-21a2-4c7b-b97a-6ce95ee08f73
-          tenant-id: 36182359-7f4f-4a8d-91fb-4d3362c04c77
+          app-id: ${{ vars.DATAVERSE_APP_ID || (vars.VINDILOG_SEPARATE_DEV != 'true' && 'f7203e38-21a2-4c7b-b97a-6ce95ee08f73') || '' }}
+          tenant-id: ${{ vars.DATAVERSE_TENANT_ID || '36182359-7f4f-4a8d-91fb-4d3362c04c77' }}
           path: ${{ steps.config.outputs.solution }}_managed.zip
           geo: ${{ vars.VINDILOG_CHECKER_GEO }}
           fail-on-analysis-error: true
