@@ -31,10 +31,15 @@ try {
     $env:PROMOTION_APPROVAL=$proof | ConvertTo-Json
     Assert-Blocked $check 'expirée'
     function az { $global:LASTEXITCODE=0; 'fake' }
-    function Invoke-RestMethod { @{Value='demo'} }
+    $mockFlow = @{category=5;statecode=1;resourceid='demo'}
+    function Invoke-RestMethod {
+        param($Uri)
+        if ($Uri -like '*/workflows(*)*') { return $mockFlow }
+        @{Value='demo'}
+    }
     $package="$dir/sample.zip"
     $zip=[IO.Compression.ZipFile]::Open($package,'Create')
-    foreach ($item in @{'customizations.xml'='<root/>'; 'environmentvariabledefinitions/a/environmentvariabledefinition.xml'='<environmentvariabledefinition schemaname="a"><isrequired>1</isrequired></environmentvariabledefinition>'}.GetEnumerator()) {
+    foreach ($item in @{'customizations.xml'='<root><Workflow WorkflowId="{aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa}"><Category>5</Category><StateCode>1</StateCode></Workflow></root>'; 'environmentvariabledefinitions/a/environmentvariabledefinition.xml'='<environmentvariabledefinition schemaname="a"><isrequired>1</isrequired></environmentvariabledefinition>'}.GetEnumerator()) {
         $writer=[IO.StreamWriter]::new($zip.CreateEntry($item.Key).Open())
         $writer.Write($item.Value)
         $writer.Dispose()
@@ -46,6 +51,11 @@ try {
     Assert-Blocked $validate 'correspond pas'
     '{"EnvironmentVariables":[{"SchemaName":"a","Value":"demo"}],"ConnectionReferences":[]}' | Set-Content $file
     & $validate
+    $mockFlow.statecode=0
+    Assert-Blocked $validate 'État de flux inattendu'
+    $mockFlow.statecode=1
+    $mockFlow.resourceid=$null
+    Assert-Blocked $validate 'sans ressource'
     function Invoke-RestMethod { @{Value='other'} }
     Assert-Blocked $validate 'différente'
 } finally {

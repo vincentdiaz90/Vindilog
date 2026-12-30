@@ -24,6 +24,7 @@ function Read-PackageXml($Entry) {
 $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $Path).Path)
 try {
     $custom = Read-PackageXml $zip.GetEntry('customizations.xml')
+    $flows = @($custom.SelectNodes("//*[local-name()='Workflow' and Category='5']"))
     $refs = @($custom.SelectNodes("//*[local-name()='connectionreference' and @connectionreferencelogicalname]"))
     $defs = @(foreach ($entry in $zip.Entries) {
         if ($entry.FullName -match '^environmentvariabledefinitions/[^/]+/environmentvariabledefinition.xml$') {
@@ -38,7 +39,7 @@ if ($SettingsFile -and (Test-Path -LiteralPath $SettingsFile)) {
         throw 'Le fichier de paramètres ne correspond pas au paquet.'
     }
 } else { $settings = $null }
-if ($refs.Count -or $defs.Count) {
+if ($refs.Count -or $defs.Count -or ($AfterImport -and $flows.Count)) {
     $token = az account get-access-token --resource $Url --query accessToken -o tsv --only-show-errors
     if ($LASTEXITCODE -or !$token) { throw 'Connexion Dataverse impossible.' }
     if ($env:GITHUB_ACTIONS) { Write-Host "::add-mask::$token" }
@@ -78,3 +79,16 @@ foreach ($ref in $refs) {
     }
 }
 Write-Host "$($defs.Count) variables et $($refs.Count) références contrôlées."
+if ($AfterImport) {
+    foreach ($flow in $flows) {
+        $id = [guid]$flow.GetAttribute('WorkflowId')
+        $state = [string]$flow.StateCode
+        if ($id -eq [guid]::Empty -or $state -notin '0','1') { throw 'Flux sans identité ou état valide.' }
+        $actual = Read-Target "workflows($id)?`$select=category,statecode,resourceid"
+        if ($actual.category -ne 5 -or [string]$actual.statecode -cne $state) {
+            throw "État de flux inattendu pour $id. Vérifier les autorisations et connexions avant activation."
+        }
+        if ($state -eq '1' -and !$actual.resourceid) { throw "Flux actif sans ressource Power Automate : $id." }
+    }
+    Write-Host "$($flows.Count) états de flux contrôlés."
+}
