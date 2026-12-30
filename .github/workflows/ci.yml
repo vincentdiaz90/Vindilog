@@ -21,3 +21,42 @@ jobs:
       - name: Menu et controles Dataverse
         shell: pwsh
         run: ./tests/Test-Deployment.ps1
+      - name: JavaScript des formulaires
+        run: node tests/initialisation-produit.test.js
+
+  plugins:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Compatibilité du menu Windows PowerShell 5.1
+        shell: powershell
+        run: ./tests/Test-Menu51.ps1
+      - name: Compiler les plugins et tester les calculs Dataverse
+        shell: pwsh
+        run: |
+          nuget restore Vindilog/packages.config -PackagesDirectory packages -NonInteractive
+          if ($LASTEXITCODE) { throw 'Restauration NuGet impossible' }
+          $msbuild = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.Component.MSBuild -find 'MSBuild\Current\Bin\MSBuild.exe' | Select-Object -First 1
+          & $msbuild tests/Vindilog.Calculs.Tests/Vindilog.Calculs.Tests.csproj /p:Configuration=Release /verbosity:minimal /nologo
+          if ($LASTEXITCODE) { throw 'Compilation impossible' }
+          & ./tests/Vindilog.Calculs.Tests/bin/Release/Vindilog.Calculs.Tests.exe
+
+  code-app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: Application/CodeApp/vincent-devis-manager
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Installer les dépendances verrouillées
+        run: npx --yes pnpm@10.34.9 install --frozen-lockfile --ignore-scripts
+      - name: Analyse statique et compilation
+        run: |
+          npx --yes pnpm@10.34.9 run lint
+          npx --yes pnpm@10.34.9 run build

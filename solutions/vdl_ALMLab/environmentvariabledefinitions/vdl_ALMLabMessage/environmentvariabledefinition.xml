@@ -1,0 +1,11 @@
+<environmentvariabledefinition schemaname="vdl_ALMLabMessage">
+  <defaultvalue>Message CI/CD - Version 1.0.0.1.</defaultvalue>
+  <displayname default="ALM Lab - Message">
+    <label description="ALM Lab - Message" languagecode="1036" />
+  </displayname>
+  <introducedversion>1.0.0.0</introducedversion>
+  <iscustomizable>1</iscustomizable>
+  <isrequired>0</isrequired>
+  <secretstore>0</secretstore>
+  <type>100000000</type>
+</environmentvariabledefinition>
