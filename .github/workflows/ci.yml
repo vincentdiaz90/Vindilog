@@ -46,7 +46,7 @@ jobs:
           nuget restore Vindilog/packages.config -PackagesDirectory packages -NonInteractive
           if ($LASTEXITCODE) { throw 'Restauration NuGet impossible' }
           $msbuild = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.Component.MSBuild -find 'MSBuild\Current\Bin\MSBuild.exe' | Select-Object -First 1
-          & $msbuild tests/Vindilog.Calculs.Tests/Vindilog.Calculs.Tests.csproj /p:Configuration=Release /verbosity:minimal /nologo
+          & $msbuild tests/Vindilog.Calculs.Tests/Vindilog.Calculs.Tests.csproj /p:Configuration=Release /p:SignAssembly=false /verbosity:minimal /nologo
           if ($LASTEXITCODE) { throw 'Compilation impossible' }
           & ./tests/Vindilog.Calculs.Tests/bin/Release/Vindilog.Calculs.Tests.exe
 

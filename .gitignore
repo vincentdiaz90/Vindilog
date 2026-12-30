@@ -11,3 +11,7 @@ packages/
 !.env.example
 deployment.json
 *.bundle
+
+# Clés de signature locales
+*.snk
+*.pfx
