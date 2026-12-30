@@ -39,3 +39,13 @@ GitHub relit les versions avant de modifier la solution non gérée. Un écart a
 - Les prérequis externes versionnés doivent être installés en Managed à une version au moins égale. Les contrôles natifs de Dataverse restent actifs. Le pipeline refuse une cible non gérée ou plus récente et confirme après import le nom unique, le statut Managed et la version exacte. Un import exige une version strictement supérieure à celle déjà installée.
 - Pour contrôler une version déjà installée sans importer, sélectionner `verify_only` dans le workflow Deploy. Les étapes de préparation du secret et d’import seront ignorées.
 - Tests hors ligne exécutés aussi par la CI sur push et pull request avec `./scripts/Resolve-SolutionDependencies.ps1 -SelfTest`, `./tests/Test-Cicd.ps1` et `./tests/Test-Deployment.ps1`.
+
+## Sécurité des workflows · étape 01
+
+Le menu découvre toujours les organisations accessibles au profil PAC. Pour le workflow Export, y compris en mode simulation, la variable de dépôt GitHub `VINDILOG_EXPORT_SOURCES` contient les URL HTTPS Dataverse autorisées, séparées par des virgules ou des retours à la ligne. Le job refuse une liste vide, une URL invalide, une source inconnue ou une organisation également déclarée comme destination dans `scripts/environments.json`. La vérification précède la connexion Azure. Les droits Dataverse du compte applicatif restent déterminants.
+
+Les jobs avec OIDC se lancent manuellement sur main. Le diagnostic OIDC se limite à vérifier les connexions DEV et TEST. Il ne produit plus de ZIP. La CI des branches et des demandes de fusion vérifie les scripts sans jeton OIDC. Les actions sont fixées à des commits complets. Examiner les propositions hebdomadaires de Dependabot et vérifier les tests avant fusion.
+
+Exécuter `./tests/Test-WorkflowSecurity.ps1` sous PowerShell 7. Ce test vérifie les règles de sélection des sources et la forme des workflows actuels. Il ne remplace pas les protections GitHub. Pour valider en ligne sans modifier Dataverse, utiliser le diagnostic OIDC, Export avec `preview`, puis Deploy avec `verify_only` sur une version déjà installée.
+
+Le dépôt privé ne dispose pas de protection native de main lors de cette étape. Une personne pouvant modifier les workflows peut changer les contrôles. Les jobs DEV et TEST partagent encore l’environnement GitHub vindilog-test et l’identité Entra. Avant toute cible de production, créer des identités et relations fédérées distinctes, limiter les droits Dataverse, restreindre les branches autorisées et imposer une validation indépendante. Ne pas renommer l’environnement GitHub sans adapter la fédération.

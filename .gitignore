@@ -4,3 +4,10 @@ obj/
 packages/
 *.user
 *.suo
+
+# Local credentials and deployment parameters
+.env
+.env.*
+!.env.example
+deployment.json
+*.bundle

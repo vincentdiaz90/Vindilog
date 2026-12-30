@@ -42,7 +42,7 @@ jobs:
     environment: vindilog-test
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
 
@@ -76,7 +76,9 @@ jobs:
           run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id")
           workflow_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/export-vindilog.yml" --jq '.id')
 
-          echo "$run" | jq -e --argjson wid "$workflow_id" '
+          head_sha=$(echo "$metadata" | jq -er '.workflow_run.head_sha')
+          echo "$run" | jq -e --argjson wid "$workflow_id" --arg sha "$head_sha" '
+            .head_sha == $sha and
             .workflow_id == $wid and
             .conclusion == "success" and
             .event == "workflow_dispatch" and
@@ -87,7 +89,7 @@ jobs:
           echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
 
       - name: Telecharger l'artefact selectionne
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           artifact-ids: ${{ inputs.artifact_id }}
           run-id: ${{ steps.artifact.outputs.run_id }}
@@ -96,11 +98,11 @@ jobs:
           merge-multiple: true
 
       - name: Installer Power Platform CLI
-        uses: microsoft/powerplatform-actions/actions-install@v1
+        uses: microsoft/powerplatform-actions/actions-install@d91d4b677db8335c09ca2d3846898a7332a0ab30 # v1
         with:
           add-tools-to-path: true
 
-      - uses: azure/login@v2
+      - uses: azure/login@514eba5804f0f7e4d1ff10eb33856fe14bc5f3f2 # v2
         with:
           client-id: f7203e38-21a2-4c7b-b97a-6ce95ee08f73
           tenant-id: 36182359-7f4f-4a8d-91fb-4d3362c04c77
@@ -125,6 +127,7 @@ jobs:
           MODE: ${{ inputs.settings_mode }}
           SETTINGS: ${{ secrets[format('DEPLOY_{0}_{1}', inputs.target, inputs.solution)] }}
         run: |
+          if ($env:MODE -notin 'auto','native','required') { throw 'Mode inconnu.' }
           if ($env:MODE -eq 'required' -and !$env:SETTINGS) { throw 'Secret de déploiement absent.' }
           if ($env:MODE -ne 'native' -and $env:SETTINGS) {
             try { $data = $env:SETTINGS | ConvertFrom-Json -ErrorAction Stop }
@@ -132,20 +135,26 @@ jobs:
             if ($null -eq $data.ConnectionReferences -or $null -eq $data.EnvironmentVariables) {
               throw 'Parametres de deploiement incomplets.'
             }
-            $env:SETTINGS | Set-Content -LiteralPath deployment.json -Encoding utf8
+            $env:SETTINGS | Set-Content -LiteralPath "$env:RUNNER_TEMP/vindilog-deployment.json" -Encoding utf8
             'enabled=true' >> $env:GITHUB_OUTPUT
           }
 
       - name: Importer la solution
         if: ${{ inputs.verify_only == false }}
-        uses: microsoft/powerplatform-actions/import-solution@v1
+        uses: microsoft/powerplatform-actions/import-solution@d91d4b677db8335c09ca2d3846898a7332a0ab30 # v1
         with:
           environment-url: ${{ steps.config.outputs.url }}
           app-id: f7203e38-21a2-4c7b-b97a-6ce95ee08f73
           tenant-id: 36182359-7f4f-4a8d-91fb-4d3362c04c77
           solution-file: artifacts/${{ steps.config.outputs.solution }}_managed.zip
           use-deployment-settings-file: ${{ steps.settings.outputs.enabled || 'false' }}
-          deployment-settings-file: ${{ steps.settings.outputs.enabled && 'deployment.json' || '' }}
+          deployment-settings-file: ${{ steps.settings.outputs.enabled && format('{0}/vindilog-deployment.json', runner.temp) || '' }}
+
+      - name: Retirer le fichier de parametres temporaire
+        if: always()
+        shell: pwsh
+        run: |
+          if (Test-Path -LiteralPath "$env:RUNNER_TEMP/vindilog-deployment.json") { Remove-Item -LiteralPath "$env:RUNNER_TEMP/vindilog-deployment.json" -Force }
 
       - name: Confirmer la version Managed dans Dataverse
         shell: pwsh
