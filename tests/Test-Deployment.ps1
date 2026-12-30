@@ -121,6 +121,8 @@ Assert-Refused { & $calc 1.0.0.1 @('1.0') } 'invalide'
     }
     $plan = "$root/Set-ExportVersion.ps1"
     & $plan $dev Lab test -Preview
+    Assert-Refused { & $plan $dev Lab test -ExpectedVersion '1.0.0.1' } 'retard'
+    $state.version = '1.0.0.1'
     Assert-Refused { & $plan $dev Lab test -ExpectedVersion '1.0.0.1' } 'confirmation'
     Assert-Deployment ($state.writes -eq 0) 'simulation et refus sans écriture'
     & $plan $dev Lab test -ExpectedVersion '1.0.0.2'

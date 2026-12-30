@@ -18,6 +18,10 @@ name: Vindilog - Export solution
         type: boolean
         description: Calcul seul sans modifier ni exporter la source
         default: false
+      compare_only:
+        type: boolean
+        description: Comparer le ZIP à GitHub sans modifier la source ni publier
+        default: false
       solution:
         type: string
         default: VincentAiTest
@@ -27,6 +31,7 @@ name: Vindilog - Export solution
 permissions:
   id-token: write
   contents: read
+  actions: read
 
 # Eviter deux resolutions/export simultanes de la meme source.
 concurrency:
@@ -78,20 +83,21 @@ jobs:
           tenant-id: 36182359-7f4f-4a8d-91fb-4d3362c04c77
           allow-no-subscriptions: true
 
-      - name: Calculer et appliquer la version
-        id: plan
+      - name: Vérifier les versions en lecture seule
+        id: initial
         shell: pwsh
         env:
           TARGETS: ${{ inputs.targets }}
           EXPECTED: ${{ inputs.expected_version }}
-          PREVIEW: ${{ inputs.preview }}
+          REAL_EXPORT: ${{ inputs.preview == false && inputs.compare_only == false }}
+
         run: |
-          ./scripts/Set-ExportVersion.ps1 -SourceUrl '${{ steps.config.outputs.url }}' -Solution '${{ steps.config.outputs.solution }}' -Targets $env:TARGETS -ExpectedVersion $env:EXPECTED -Preview:($env:PREVIEW -eq 'true')
+          ./scripts/Set-ExportVersion.ps1 -SourceUrl '${{ steps.config.outputs.url }}' -Solution '${{ steps.config.outputs.solution }}' -Targets $env:TARGETS -ExpectedVersion $env:EXPECTED -Preview -EnforceFreshness:($env:REAL_EXPORT -eq 'true')
 
       # Controle et complete la solution source avant son export.
       # TimeoutMinutes limite la duree, jamais la profondeur du graphe.
       - name: Resoudre les dependances Dataverse
-        if: ${{ inputs.preview == false }}
+        if: ${{ inputs.preview == false && inputs.compare_only == false }}
         shell: pwsh
         run: |
           ./scripts/Resolve-SolutionDependencies.ps1 `
@@ -106,8 +112,46 @@ jobs:
           add-tools-to-path: true
 
       # Le package est produit par les outils Microsoft, pas reconstruit a la main.
-      - name: Exporter la solution Managed
+      - name: Exporter le candidat Managed avant incrément
         if: ${{ inputs.preview == false }}
+        uses: microsoft/powerplatform-actions/export-solution@d91d4b677db8335c09ca2d3846898a7332a0ab30 # v1
+        with:
+          environment-url: ${{ steps.config.outputs.url }}/
+          app-id: f7203e38-21a2-4c7b-b97a-6ce95ee08f73
+          tenant-id: 36182359-7f4f-4a8d-91fb-4d3362c04c77
+          solution-name: ${{ steps.config.outputs.solution }}
+          solution-output-file: ${{ steps.config.outputs.solution }}_managed.zip
+          managed: true
+
+      - name: Comparer le contenu à la dernière livraison
+        id: choice
+        if: ${{ inputs.preview == false }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/Select-Release.ps1 -Solution '${{ steps.config.outputs.solution }}' -HostName '${{ steps.config.outputs.hostName }}' -Source '${{ steps.initial.outputs.current }}' -Planned '${{ steps.initial.outputs.version }}'
+
+      - name: Référencer le paquet existant
+        if: ${{ inputs.preview == false && inputs.compare_only == false && steps.choice.outputs.reuse != '0' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: selection-${{ github.run_id }}-${{ github.run_attempt }}
+          path: selection.json
+          if-no-files-found: error
+
+      - name: Calculer et appliquer la version
+        if: ${{ inputs.preview == false && inputs.compare_only == false && steps.choice.outputs.reuse == '0' }}
+        id: plan
+        shell: pwsh
+        env:
+          TARGETS: ${{ inputs.targets }}
+          EXPECTED: ${{ steps.initial.outputs.version }}
+
+        run: |
+          ./scripts/Set-ExportVersion.ps1 -SourceUrl '${{ steps.config.outputs.url }}' -Solution '${{ steps.config.outputs.solution }}' -Targets $env:TARGETS -ExpectedVersion $env:EXPECTED -ExpectedSource '${{ steps.initial.outputs.current }}'
+
+      - name: Exporter la solution Managed
+        if: ${{ inputs.preview == false && inputs.compare_only == false && steps.choice.outputs.reuse == '0' && steps.initial.outputs.current != steps.plan.outputs.version }}
         uses: microsoft/powerplatform-actions/export-solution@d91d4b677db8335c09ca2d3846898a7332a0ab30 # v1
         with:
           environment-url: ${{ steps.config.outputs.url }}/
@@ -120,7 +164,7 @@ jobs:
       # Remplace l'ancienne lecture Python de la version par PowerShell.
       # Controle egalement le manifeste de l'archive.
       - name: Verifier le package et recuperer la version
-        if: ${{ inputs.preview == false }}
+        if: ${{ inputs.preview == false && inputs.compare_only == false && steps.choice.outputs.reuse == '0' }}
         id: version
         shell: pwsh
         run: |
@@ -129,15 +173,41 @@ jobs:
             -SolutionName "${{ steps.config.outputs.solution }}"
 
       - name: Verifier la version reelle du ZIP
-        if: ${{ inputs.preview == false && steps.plan.outputs.version != steps.version.outputs.version }}
+        if: ${{ inputs.preview == false && inputs.compare_only == false && steps.choice.outputs.reuse == '0' && steps.plan.outputs.version != steps.version.outputs.version }}
         run: exit 1
 
       # Cette etape ne s'execute que si toutes les precedentes ont reussi.
       - name: Stocker le package
-        if: ${{ inputs.preview == false }}
+        id: upload
+        if: ${{ inputs.preview == false && inputs.compare_only == false && steps.choice.outputs.reuse == '0' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ steps.config.outputs.solution }}-managed-${{ steps.version.outputs.version }}-${{ github.run_number }}-${{ github.run_attempt }}-from-${{ steps.config.outputs.hostName }}
           path: ${{ steps.config.outputs.solution }}_managed.zip
           retention-days: 90
           if-no-files-found: error
+
+      - name: Enregistrer la provenance
+        if: ${{ inputs.preview == false && inputs.compare_only == false && steps.choice.outputs.reuse == '0' }}
+        shell: pwsh
+        env:
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ steps.upload.outputs.artifact-digest }}
+        run: |
+          . ./scripts/Release.ps1
+          $path = './${{ steps.config.outputs.solution }}_managed.zip'
+          @{
+            solution='${{ steps.config.outputs.solution }}'; version='${{ steps.version.outputs.version }}'
+            source='${{ steps.config.outputs.url }}'; workflowCommit=$env:GITHUB_SHA
+            runId=$env:GITHUB_RUN_ID; artifactId=$env:ARTIFACT_ID; containerDigest=$env:ARTIFACT_DIGEST
+            packageSHA256=(Get-FileHash $path).Hash; contentId=Get-PackageContentId $path
+          } | ConvertTo-Json | Set-Content release.json
+
+      - name: Publier le manifeste de livraison
+        if: ${{ inputs.preview == false && inputs.compare_only == false && steps.choice.outputs.reuse == '0' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-${{ steps.upload.outputs.artifact-id }}
+          path: release.json
+          if-no-files-found: error
+          retention-days: 90

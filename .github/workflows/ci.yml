@@ -21,6 +21,9 @@ jobs:
       - name: Menu et controles Dataverse
         shell: pwsh
         run: ./tests/Test-Deployment.ps1
+      - name: Versions et identité des paquets
+        shell: pwsh
+        run: ./tests/Test-Release.ps1
       - name: JavaScript des formulaires
         run: node tests/initialisation-produit.test.js
 

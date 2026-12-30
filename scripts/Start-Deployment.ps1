@@ -23,6 +23,7 @@ if ($LASTEXITCODE) {
     & $gh auth login --hostname github.com --web
     if ($LASTEXITCODE) { throw 'Authentification GitHub impossible.' }
 }
+$requestedId = $ArtifactId
 $interactive = $Action -eq 'Menu'
 do {
     try {
@@ -46,6 +47,8 @@ do {
             if ($LASTEXITCODE) { throw 'Connexion PAC annulée.' }
             $inventory = Invoke-PowerPlatform env list
         }
+        $reuse = 0
+        $ArtifactId = $requestedId
         $exportRun = 0
         if ($task -in 'Export','Both','Inspect') {
             $sources = @(Get-DeploymentEnvironments $inventory sources $config)
@@ -75,11 +78,20 @@ do {
                     $versions += [version]$installed[0].Version
                     Write-Host "$($destination.Alias) : $($installed[0].Version)"
                 }
+                if (@($versions | Where-Object { $_ -gt [version]$chosen.Version }).Count) {
+                    throw 'Source en retard. Comparer et réconcilier les changements avant de publier.'
+                }
                 $planned = & "$PSScriptRoot/Get-ExportVersion.ps1" -SourceVersion $chosen.Version -TargetVersions $versions
-                Write-Host "Version source $($chosen.Version) → version à exporter $planned"
+                Write-Host "Version source $($chosen.Version) → version si le contenu a changé $planned"
                 if ((Read-Host "Appliquer cette version dans $($from.Name), compléter les dépendances et exporter $($chosen.Name) ? (O/N)") -ne 'O') { continue }
                 $exportRun = Start-DeploymentRun export-vindilog.yml @{
                     source=$from.Url; solution=$chosen.Name; targets=($selected.Alias -join ','); expected_version="$planned"
+                }
+                $reuse = Get-ReusedArtifactId $exportRun
+                if ($reuse) {
+                    Write-Host "Contenu inchangé. Artefact GitHub conservé : #$reuse"
+                    $ArtifactId = $reuse
+                    $exportRun = 0
                 }
                 if ($task -eq 'Export') { continue }
             }
@@ -98,11 +110,12 @@ do {
             }
         } else { $artifact = Select-DeploymentItem $items 'Artefact' }
         Write-Host "Artefact sélectionné : $($artifact.Label)"
-        if (!$exportRun) {
+        if (!$exportRun -and !$reuse) {
             $selected = @(Select-DeploymentTargets $inventory $config $Targets $artifact.SourceUrl)
         } elseif ($artifact.SourceUrl -and $artifact.SourceUrl -in $selected.Url) {
             throw 'Une destination est la source de cet ancien artefact. Utilisez le choix 2 pour changer de destination.'
         }
+        if ($reuse) { Write-Host 'Réutilisation sans nouvelle publication.' }
         $template = Get-DeploymentTemplate $artifact
         Invoke-DeploymentTargets $selected $artifact $template $task
     } catch {

@@ -257,3 +257,17 @@ function Invoke-DeploymentTargets($selected, $artifact, $template, $task) {
     }
     if ($failures.Count) { throw "Échec sur $($failures -join ', ')." }
 }
+function Get-ReusedArtifactId([long]$RunId) {
+    $data = Invoke-GitHub api "repos/$repo/actions/runs/$RunId/artifacts" | Out-String | ConvertFrom-Json
+    $selection = @($data.artifacts | Where-Object name -like "selection-$RunId-*")
+    if (!$selection.Count) { return 0 }
+    $folder = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+    $null = New-Item -ItemType Directory $folder
+    try {
+        $last = $selection | Sort-Object id -Descending | Select-Object -First 1
+        $null = Invoke-GitHub run download $RunId -R $repo -n $last.name -D $folder
+        $item = Get-Content "$folder/selection.json" -Raw | ConvertFrom-Json
+        if ([long]$item.id -lt 1) { throw 'Identifiant de réutilisation invalide.' }
+        [long]$item.id
+    } finally { Remove-Item -LiteralPath $folder -Recurse -Force }
+}
