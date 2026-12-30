@@ -182,7 +182,7 @@ function Set-DeploymentParameters($Target, $Artifact, $Template, [switch]$Inspec
     Write-Host "$($Target.Label) : $($refs.Count) références, $($vars.Count) variables."
     if (!$refs.Count -and !$vars.Count) { return 'auto' }
     $secret = "DEPLOY_$($Target.Alias)_$($Artifact.Solution)".ToUpperInvariant()
-    $names = @(Invoke-GitHub secret list -R $repo --env vindilog-test --json name --jq '.[].name')
+    $names = @(Invoke-GitHub secret list -R $repo --env "vindilog-$($Target.Alias)" --json name --jq '.[].name')
     $exists = $secret -in $names
     Write-Host "Secret d’environnement $secret présent : $exists"
     if ($exists -and !$Inspect -and !$Configure -and (Read-Host 'Réutiliser ces paramètres sans les modifier ? (O/N)') -eq 'O') { return 'required' }
@@ -217,11 +217,11 @@ function Set-DeploymentParameters($Target, $Artifact, $Template, [switch]$Inspec
         $v | Add-Member -NotePropertyName Value -NotePropertyValue ([Net.NetworkCredential]::new("", (Read-Host "Valeur cible de $($v.SchemaName)" -AsSecureString)).Password) -Force
         if ([string]::IsNullOrEmpty($v.Value)) { throw 'Valeur vide, configuration annulée.' }
     }
-    if ((Read-Host "Créer ou remplacer le secret $secret dans vindilog-test pour les prochains imports ? (O/N)") -ne 'O') {
+    if ((Read-Host "Créer ou remplacer le secret $secret dans vindilog-$($Target.Alias) pour les prochains imports ? (O/N)") -ne 'O') {
         throw 'Enregistrement annulé.'
     }
     $OutputEncoding = [Text.UTF8Encoding]::new($false)
-    $settings | ConvertTo-Json -Depth 20 -Compress | & $gh secret set $secret -R $repo --env vindilog-test
+    $settings | ConvertTo-Json -Depth 20 -Compress | & $gh secret set $secret -R $repo --env "vindilog-$($Target.Alias)"
     if ($LASTEXITCODE) { throw 'Échec pendant la sauvegarde des paramètres.' }
     'required'
 }
@@ -235,7 +235,11 @@ function Invoke-DeploymentTargets($selected, $artifact, $template, $task) {
                 Where-Object Name -eq $artifact.Solution
             if ($current) {
                 Write-Host "$($destination.Alias) : $($current.Label) Managed=$($current.Managed)"
-                if ($task -in 'Deploy','Both' -and [version]$current.Version -ge [version]$artifact.Version) {
+                if ($task -in 'Deploy','Both','Promote' -and $current.Managed -and [version]$current.Version -eq [version]$artifact.Version) {
+                    Write-Host "Version déjà présente sur $($destination.Alias). Aucun import. La version seule ne prouve pas l’identité du contenu."
+                    continue
+                }
+                if ($task -in 'Deploy','Both','Promote' -and [version]$current.Version -gt [version]$artifact.Version) {
                     throw 'Artefact identique ou plus ancien. Utilisez le choix 3 pour générer une version supérieure.'
                 }
                 if (!$current.Managed) {

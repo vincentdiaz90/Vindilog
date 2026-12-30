@@ -1,7 +1,7 @@
 ﻿#requires -Version 5.1
 [CmdletBinding()]
 param(
-    [ValidateSet('Menu','Export','Deploy','Both','History','Inspect','Configure')][string]$Action='Menu',
+    [ValidateSet('Menu','Export','Deploy','Both','History','Inspect','Configure','Promote')][string]$Action='Menu',
     [ValidatePattern('\A[A-Za-z0-9_]+\z')][string]$Solution,
     [string]$Source,
     [string[]]$Targets,
@@ -29,10 +29,10 @@ do {
     try {
         $task = $Action
         if ($interactive) {
-            Write-Host "`nPower Platform · $repo · main`n1. Exporter et créer un artefact`n2. Déployer un artefact`n3. Exporter puis choisir l’artefact à déployer`n4. Historique`n5. Diagnostic en lecture seule`n6. Configurer les connexions et variables`n0. Quitter"
+            Write-Host "`nPower Platform · $repo · main`n1. Exporter et créer un artefact`n2. Déployer un artefact`n3. Exporter puis choisir l’artefact à déployer`n4. Historique`n5. Diagnostic en lecture seule`n6. Configurer les connexions et variables`n7. Promouvoir un artefact validé`n0. Quitter"
             $answer = Read-Host 'Choix'
             if ($answer -eq '0') { break }
-            $task = @{'1'='Export';'2'='Deploy';'3'='Both';'4'='History';'5'='Inspect';'6'='Configure'}[$answer]
+            $task = @{'1'='Export';'2'='Deploy';'3'='Both';'4'='History';'5'='Inspect';'6'='Configure';'7'='Promote'}[$answer]
             if (!$task) { throw 'Choix invalide.' }
         }
         if ($task -eq 'History') {
@@ -116,6 +116,9 @@ do {
             throw 'Une destination est la source de cet ancien artefact. Utilisez le choix 2 pour changer de destination.'
         }
         if ($reuse) { Write-Host 'Réutilisation sans nouvelle publication.' }
+        if ($task -eq 'Promote' -and 'test' -in $selected.Alias) {
+            throw 'TEST est la première étape. Configurez une destination supplémentaire avec un prédécesseur pour promouvoir.'
+        }
         $template = Get-DeploymentTemplate $artifact
         Invoke-DeploymentTargets $selected $artifact $template $task
     } catch {

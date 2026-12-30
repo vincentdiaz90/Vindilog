@@ -24,6 +24,9 @@ jobs:
       - name: Versions et identité des paquets
         shell: pwsh
         run: ./tests/Test-Release.ps1
+      - name: Promotion et paramètres
+        shell: pwsh
+        run: ./tests/Test-Promotion.ps1
       - name: JavaScript des formulaires
         run: node tests/initialisation-produit.test.js
 

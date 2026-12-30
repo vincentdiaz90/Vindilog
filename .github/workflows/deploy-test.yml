@@ -35,11 +35,35 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  route:
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    outputs:
+      environment: ${{ steps.route.outputs.environment }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - id: route
+        shell: pwsh
+        env:
+          TARGET: ${{ inputs.target }}
+          SOLUTION: ${{ inputs.solution }}
+        run: |
+          ./scripts/Select-Environment.ps1 targets $env:TARGET $env:SOLUTION
+          "environment=vindilog-$env:TARGET" >> $env:GITHUB_OUTPUT
+
   deploy:
+    needs: route
     if: github.ref == 'refs/heads/main'
     timeout-minutes: 60
     runs-on: ubuntu-latest
-    environment: vindilog-test
+    environment: ${{ needs.route.outputs.environment }}
+    env:
+      APP_ID: ${{ vars.DATAVERSE_APP_ID || (inputs.target == 'test' && 'f7203e38-21a2-4c7b-b97a-6ce95ee08f73') || '' }}
+      TENANT_ID: ${{ vars.DATAVERSE_TENANT_ID || (inputs.target == 'test' && '36182359-7f4f-4a8d-91fb-4d3362c04c77') || '' }}
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -54,48 +78,26 @@ jobs:
           SOLUTION: ${{ inputs.solution }}
         run: ./scripts/Select-Environment.ps1 -Group targets -AliasName $env:TARGET -Solution $env:SOLUTION
 
-      - name: Identifier et verifier l'artefact
+      - name: Vérifier le conteneur GitHub et le manifeste
         id: artifact
+        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           ARTIFACT_ID: ${{ inputs.artifact_id }}
+          TARGET: ${{ inputs.target }}
         run: |
-          set -euo pipefail
-          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+          if ($env:ARTIFACT_ID -notmatch '^[1-9][0-9]*$') { throw 'ID invalide' }
+          ./scripts/Receive-Release.ps1 -ArtifactId $env:ARTIFACT_ID -Solution '${{ steps.config.outputs.solution }}' -Target $env:TARGET -TargetUrl '${{ steps.config.outputs.url }}'
 
-          metadata=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID")
-
-          echo "$metadata" | jq -e '
-            .expired == false and
-            (.name | startswith("${{ steps.config.outputs.solution }}-managed-")) and
-            (.name | endswith("-from-${{ steps.config.outputs.hostName }}") | not)
-          ' > /dev/null
-
-          run_id=$(echo "$metadata" | jq -r '.workflow_run.id')
-
-          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id")
-          workflow_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/export-vindilog.yml" --jq '.id')
-
-          head_sha=$(echo "$metadata" | jq -er '.workflow_run.head_sha')
-          echo "$run" | jq -e --argjson wid "$workflow_id" --arg sha "$head_sha" '
-            .head_sha == $sha and
-            .workflow_id == $wid and
-            .conclusion == "success" and
-            .event == "workflow_dispatch" and
-            .head_repository.full_name == env.GITHUB_REPOSITORY and
-            .head_branch == "main"
-          ' > /dev/null
-
-          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
-
-      - name: Telecharger l'artefact selectionne
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          artifact-ids: ${{ inputs.artifact_id }}
-          run-id: ${{ steps.artifact.outputs.run_id }}
-          github-token: ${{ github.token }}
-          path: artifacts
-          merge-multiple: true
+      - name: Vérifier le parcours de promotion
+        if: ${{ inputs.verify_only == false }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROMOTION_APPROVAL: ${{ vars[format('PROMOTE_{0}_{1}', inputs.target, inputs.solution)] }}
+          TARGET: ${{ inputs.target }}
+          ARTIFACT_ID: ${{ inputs.artifact_id }}
+        run: ./scripts/Test-Promotion.ps1 -Target $env:TARGET -ArtifactId $env:ARTIFACT_ID -Solution '${{ steps.config.outputs.solution }}' -Sha '${{ steps.artifact.outputs.sha }}' -Version '${{ steps.artifact.outputs.version }}'
 
       - name: Installer Power Platform CLI
         uses: microsoft/powerplatform-actions/actions-install@d91d4b677db8335c09ca2d3846898a7332a0ab30 # v1
@@ -104,8 +106,8 @@ jobs:
 
       - uses: azure/login@514eba5804f0f7e4d1ff10eb33856fe14bc5f3f2 # v2
         with:
-          client-id: f7203e38-21a2-4c7b-b97a-6ce95ee08f73
-          tenant-id: 36182359-7f4f-4a8d-91fb-4d3362c04c77
+          client-id: ${{ env.APP_ID }}
+          tenant-id: ${{ env.TENANT_ID }}
           allow-no-subscriptions: true
 
       - id: package
@@ -113,6 +115,10 @@ jobs:
         shell: pwsh
         run: |
           ./scripts/Test-SolutionArchive.ps1 -Path 'artifacts/${{ steps.config.outputs.solution }}_managed.zip' -SolutionName '${{ steps.config.outputs.solution }}' -TargetUrl '${{ steps.config.outputs.url }}'
+
+      - name: Vérifier la version du manifeste
+        if: steps.package.outputs.version != steps.artifact.outputs.version
+        run: exit 1
 
       - name: Verifier la version avant import
         if: ${{ inputs.verify_only == false }}
@@ -139,16 +145,29 @@ jobs:
             'enabled=true' >> $env:GITHUB_OUTPUT
           }
 
+      - name: Vérifier les paramètres avant import
+        if: ${{ inputs.verify_only == false }}
+        shell: pwsh
+        run: ./scripts/Test-DeploymentSettings.ps1 -Path 'artifacts/${{ steps.config.outputs.solution }}_managed.zip' -Url '${{ steps.config.outputs.url }}' -SettingsFile "$env:RUNNER_TEMP/vindilog-deployment.json"
+
       - name: Importer la solution
         if: ${{ inputs.verify_only == false }}
         uses: microsoft/powerplatform-actions/import-solution@d91d4b677db8335c09ca2d3846898a7332a0ab30 # v1
         with:
           environment-url: ${{ steps.config.outputs.url }}
-          app-id: f7203e38-21a2-4c7b-b97a-6ce95ee08f73
-          tenant-id: 36182359-7f4f-4a8d-91fb-4d3362c04c77
+          app-id: ${{ env.APP_ID }}
+          tenant-id: ${{ env.TENANT_ID }}
           solution-file: artifacts/${{ steps.config.outputs.solution }}_managed.zip
           use-deployment-settings-file: ${{ steps.settings.outputs.enabled || 'false' }}
           deployment-settings-file: ${{ steps.settings.outputs.enabled && format('{0}/vindilog-deployment.json', runner.temp) || '' }}
+
+      - name: Confirmer la version Managed dans Dataverse
+        shell: pwsh
+        run: ./scripts/Test-InstalledSolution.ps1 -Url '${{ steps.config.outputs.url }}' -Solution '${{ steps.config.outputs.solution }}' -Version '${{ steps.package.outputs.version }}'
+
+      - name: Contrôler les variables et associations effectives
+        shell: pwsh
+        run: ./scripts/Test-DeploymentSettings.ps1 -Path 'artifacts/${{ steps.config.outputs.solution }}_managed.zip' -Url '${{ steps.config.outputs.url }}' -SettingsFile "$env:RUNNER_TEMP/vindilog-deployment.json" -AfterImport
 
       - name: Retirer le fichier de parametres temporaire
         if: always()
@@ -156,6 +175,25 @@ jobs:
         run: |
           if (Test-Path -LiteralPath "$env:RUNNER_TEMP/vindilog-deployment.json") { Remove-Item -LiteralPath "$env:RUNNER_TEMP/vindilog-deployment.json" -Force }
 
-      - name: Confirmer la version Managed dans Dataverse
+      - name: Enregistrer la preuve technique
+        if: ${{ inputs.verify_only == false }}
         shell: pwsh
-        run: ./scripts/Test-InstalledSolution.ps1 -Url '${{ steps.config.outputs.url }}' -Solution '${{ steps.config.outputs.solution }}' -Version '${{ steps.package.outputs.version }}'
+        env:
+          TARGET: ${{ inputs.target }}
+          ARTIFACT_ID: ${{ inputs.artifact_id }}
+        run: |
+          @{
+            action='import'; target=$env:TARGET; url='${{ steps.config.outputs.url }}'
+            solution='${{ steps.config.outputs.solution }}'; version='${{ steps.package.outputs.version }}'
+            artifactId=$env:ARTIFACT_ID; sha256='${{ steps.artifact.outputs.sha }}'
+            run=$env:GITHUB_RUN_ID; actor=$env:GITHUB_ACTOR; utc=[datetime]::UtcNow
+          } | ConvertTo-Json | Set-Content receipt.json
+
+      - name: Publier la preuve de déploiement
+        if: ${{ inputs.verify_only == false }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: receipt-${{ inputs.target }}-${{ inputs.artifact_id }}-${{ github.run_id }}
+          path: receipt.json
+          if-no-files-found: error
+          retention-days: 90
