@@ -5,8 +5,10 @@
     <LocalizedNames>
       <LocalizedName description="Vindilog ALM Lab" languagecode="1036" />
     </LocalizedNames>
-    <Descriptions />
-    <Version>1.0.0.15</Version>
+    <Descriptions>
+      <Description description="Solution pilote pour valider la livraison des artefacts de Vindilog." languagecode="1036" />
+    </Descriptions>
+    <Version>1.0.0.16</Version>
     <Managed>0</Managed>
     <Publisher>
       <UniqueName>Vindilog</UniqueName>
