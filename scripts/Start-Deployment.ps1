@@ -1,7 +1,7 @@
 ﻿#requires -Version 5.1
 [CmdletBinding()]
 param(
-    [ValidateSet('Menu','Export','Deploy','Both','History','Inspect','Configure','Promote')][string]$Action='Menu',
+    [ValidateSet('Menu','Export','Deploy','Both','History','Inspect','Configure','Promote','Archive','Sources')][string]$Action='Menu',
     [ValidatePattern('\A[A-Za-z0-9_]+\z')][string]$Solution,
     [string]$Source,
     [string[]]$Targets,
@@ -29,15 +29,24 @@ do {
     try {
         $task = $Action
         if ($interactive) {
-            Write-Host "`nPower Platform · $repo · main`n1. Exporter et créer un artefact`n2. Déployer un artefact`n3. Exporter puis choisir l’artefact à déployer`n4. Historique`n5. Diagnostic en lecture seule`n6. Configurer les connexions et variables`n7. Promouvoir un artefact validé`n0. Quitter"
+            Write-Host "`nPower Platform · $repo · main`n1. Exporter et créer un artefact`n2. Déployer un artefact`n3. Exporter puis choisir l’artefact à déployer`n4. Historique`n5. Diagnostic en lecture seule`n6. Configurer les connexions et variables`n7. Promouvoir un artefact validé`n8. Sauvegarder un artefact sur ce PC`n9. Extraire les sources pour revue Git`n0. Quitter"
             $answer = Read-Host 'Choix'
             if ($answer -eq '0') { break }
-            $task = @{'1'='Export';'2'='Deploy';'3'='Both';'4'='History';'5'='Inspect';'6'='Configure';'7'='Promote'}[$answer]
+            $task = @{'1'='Export';'2'='Deploy';'3'='Both';'4'='History';'5'='Inspect';'6'='Configure';'7'='Promote';'8'='Archive';'9'='Sources'}[$answer]
             if (!$task) { throw 'Choix invalide.' }
         }
         if ($task -eq 'History') {
             Invoke-GitHub run list -R $repo --branch main -L 15 --json 'displayTitle,createdAt,status,conclusion,url' |
                 Out-String | ConvertFrom-Json | ForEach-Object { "$($_.createdAt) $($_.displayTitle) $($_.status) $($_.conclusion) $($_.url)" }
+            continue
+        }
+        if ($task -eq 'Archive') {
+            $id = $requestedId
+            if (!$id) {
+                $packages = @(Get-DeploymentArtifacts | Where-Object { !$Solution -or $_.Solution -ceq $Solution })
+                $id = (Select-DeploymentItem $packages 'Artefact à sauvegarder').Id
+            }
+            if ($id) { & "$PSScriptRoot/Save-Release.ps1" -ArtifactId $id -Repository $repo }
             continue
         }
         if (!(Get-Command pac -ErrorAction SilentlyContinue)) { throw 'Installez Power Platform CLI.' }
@@ -50,7 +59,7 @@ do {
         $reuse = 0
         $ArtifactId = $requestedId
         $exportRun = 0
-        if ($task -in 'Export','Both','Inspect') {
+        if ($task -in 'Export','Both','Inspect','Sources') {
             $sources = @(Get-DeploymentEnvironments $inventory sources $config)
             if ($Source) {
                 $found = @($sources | Where-Object { $_.Id -eq $Source -or $_.Url -eq $Source.TrimEnd('/') -or $_.Name -eq $Source })
@@ -68,6 +77,11 @@ do {
                 $available.Label | Write-Host
             } else {
                 $chosen = if ($Solution -and $available.Count -eq 1) { $available[0] } else { Select-DeploymentItem $available 'Solution non gérée' }
+                if (!$chosen) { continue }
+                if ($task -eq 'Sources') {
+                    & "$PSScriptRoot/Export-SolutionSources.ps1" -Solution $chosen.Name -SourceUrl $from.Url
+                    continue
+                }
                 $selected = @(Select-DeploymentTargets $inventory $config $Targets $from.Url)
                 $versions = @()
                 foreach ($destination in $selected) {
@@ -93,7 +107,6 @@ do {
                     $ArtifactId = $reuse
                     $exportRun = 0
                 }
-                if ($task -eq 'Export') { continue }
             }
         }
         Write-Host 'Recherche des exports réussis sur main…'
@@ -103,10 +116,12 @@ do {
         if ($exportRun -or $ArtifactId) {
             if ($items.Count -ne 1) { throw 'Artefact absent ou ambigu.' }
             $artifact = $items[0]
-            if ($exportRun) {
+            if ($exportRun -or $reuse) {
                 if ($artifact.Solution -cne $chosen.Name) { throw 'Solution exportée inattendue.' }
+                & "$PSScriptRoot/Save-Release.ps1" -ArtifactId $artifact.Id -Repository $repo
+                if ($task -eq 'Export') { continue }
                 $artifact = Select-ExportArtifact $artifact
-                if (!$artifact) { Write-Host 'Déploiement annulé. Le nouvel artefact reste sur GitHub.'; continue }
+                if (!$artifact) { Write-Host 'Déploiement annulé. L''artefact reste sur GitHub.'; continue }
             }
         } else { $artifact = Select-DeploymentItem $items 'Artefact' }
         Write-Host "Artefact sélectionné : $($artifact.Label)"

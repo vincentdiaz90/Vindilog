@@ -70,6 +70,12 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Exiger une CI réussie sur ce commit
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/Test-CommitCI.ps1
+
       - name: Valider la cible
         id: config
         shell: pwsh

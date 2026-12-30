@@ -10,7 +10,8 @@ param(
     [Parameter(Mandatory)][string]$Path,
     [Parameter(Mandatory)][string]$SolutionName,
     [ValidatePattern('^https://[a-zA-Z0-9-]+\.crm[0-9]*\.dynamics\.com/?$')]
-    [string]$TargetUrl
+    [string]$TargetUrl,
+    [version]$ExpectedVersion
 )
 
 $ErrorActionPreference = 'Stop'
@@ -108,6 +109,9 @@ try {
     }
 
     $solutionVersion = $version.InnerText
+    if ($ExpectedVersion -and [version]$solutionVersion -ne $ExpectedVersion) {
+        throw "Version inattendue dans le ZIP : $solutionVersion au lieu de $ExpectedVersion."
+    }
     Write-Host "Archive validee : $SolutionName, $solutionVersion, Managed."
 
     # Transmet la version en sortie de l'etape GitHub, pour nommer l'artefact.

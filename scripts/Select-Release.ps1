@@ -3,7 +3,7 @@ param([string]$Solution,[string]$HostName,[version]$Source,[version]$Planned)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/Release.ps1"
 $path = "./$($Solution)_managed.zip"
-& "$PSScriptRoot/Test-SolutionArchive.ps1" $path $Solution
+& "$PSScriptRoot/Test-SolutionArchive.ps1" $path $Solution -ExpectedVersion $Source
 $latest = Get-LatestRelease $Solution $HostName
 $decision = Get-ReleaseDecision $Source $Planned $latest (Get-PackageContentId $path)
 "reuse=$($decision.Reuse)" >> $env:GITHUB_OUTPUT

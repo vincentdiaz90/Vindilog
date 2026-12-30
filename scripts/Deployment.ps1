@@ -95,7 +95,7 @@ function Get-DeploymentArtifacts([long]$RunId=0) {
 }
 
 function Select-ExportArtifact($NewArtifact) {
-    Write-Host "`nArtefact créé sur GitHub Actions"
+    Write-Host "`nArtefact proposé par GitHub Actions"
     Write-Host $NewArtifact.Label
     while ($true) {
         $answer = ([string](Read-Host 'Utiliser cet artefact ? [Entrée/O] Oui, [N] choisir un ancien export, [0] annuler')).Trim()

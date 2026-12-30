@@ -55,6 +55,12 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Exiger une CI réussie sur ce commit
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/Test-CommitCI.ps1
+
       - name: Valider la source
         id: config
         shell: pwsh
@@ -176,6 +182,18 @@ jobs:
         if: ${{ inputs.preview == false && inputs.compare_only == false && steps.choice.outputs.reuse == '0' && steps.plan.outputs.version != steps.version.outputs.version }}
         run: exit 1
 
+      - name: Analyser la solution si une région Checker est configurée
+        if: ${{ inputs.preview == false && inputs.compare_only == false && steps.choice.outputs.reuse == '0' && vars.VINDILOG_CHECKER_GEO != '' }}
+        uses: microsoft/powerplatform-actions/check-solution@d91d4b677db8335c09ca2d3846898a7332a0ab30 # v1
+        with:
+          environment-url: ${{ steps.config.outputs.url }}/
+          app-id: f7203e38-21a2-4c7b-b97a-6ce95ee08f73
+          tenant-id: 36182359-7f4f-4a8d-91fb-4d3362c04c77
+          path: ${{ steps.config.outputs.solution }}_managed.zip
+          geo: ${{ vars.VINDILOG_CHECKER_GEO }}
+          fail-on-analysis-error: true
+          checker-logs-artifact-name: checker-${{ github.run_id }}-${{ github.run_attempt }}
+
       # Cette etape ne s'execute que si toutes les precedentes ont reussi.
       - name: Stocker le package
         id: upload
@@ -192,6 +210,7 @@ jobs:
         shell: pwsh
         env:
           ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+          CHECKER_GEO: ${{ vars.VINDILOG_CHECKER_GEO }}
           ARTIFACT_DIGEST: ${{ steps.upload.outputs.artifact-digest }}
         run: |
           . ./scripts/Release.ps1
@@ -200,6 +219,7 @@ jobs:
             solution='${{ steps.config.outputs.solution }}'; version='${{ steps.version.outputs.version }}'
             source='${{ steps.config.outputs.url }}'; workflowCommit=$env:GITHUB_SHA
             runId=$env:GITHUB_RUN_ID; artifactId=$env:ARTIFACT_ID; containerDigest=$env:ARTIFACT_DIGEST
+            checkerGeo=$env:CHECKER_GEO
             packageSHA256=(Get-FileHash $path).Hash; contentId=Get-PackageContentId $path
           } | ConvertTo-Json | Set-Content release.json
 
