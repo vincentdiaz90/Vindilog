@@ -31,7 +31,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     timeout-minutes: 10
     runs-on: ubuntu-latest
-    environment: ${{ vars.VINDILOG_SEPARATE_DEV == 'true' && 'vindilog-dev' || 'vindilog-test' }}
+    environment: vindilog-dev
     steps:
       - name: Installer Power Platform CLI
         uses: microsoft/powerplatform-actions/actions-install@d91d4b677db8335c09ca2d3846898a7332a0ab30 # v1
@@ -42,5 +42,5 @@ jobs:
         uses: microsoft/powerplatform-actions/who-am-i@d91d4b677db8335c09ca2d3846898a7332a0ab30 # v1
         with:
           environment-url: https://vincent-ai-dev.crm5.dynamics.com/
-          app-id: ${{ vars.DATAVERSE_APP_ID || (vars.VINDILOG_SEPARATE_DEV != 'true' && 'f7203e38-21a2-4c7b-b97a-6ce95ee08f73') || '' }}
-          tenant-id: ${{ vars.DATAVERSE_TENANT_ID || '36182359-7f4f-4a8d-91fb-4d3362c04c77' }}
+          app-id: ${{ vars.DATAVERSE_APP_ID }}
+          tenant-id: ${{ vars.DATAVERSE_TENANT_ID }}
