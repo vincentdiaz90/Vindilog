@@ -6,8 +6,11 @@ function Get-AccessTokenForResource($Cli, $Resource, $Tenant) {
     @{Authorization="Bearer $token"}
 }
 
-function Get-ConnectionAccessState($Endpoint, $Query, $Headers, [guid]$ObjectId) {
-    $acl = Invoke-RestMethod "$Endpoint/permissions?$Query" -Headers $Headers -ErrorAction Stop
+function Get-ConnectionAccessState($Endpoint, [guid]$EnvironmentId, $Headers, [guid]$ObjectId) {
+    # La vue propriétaire peut masquer les droits directs des principaux de service.
+    $scope = "/providers/Microsoft.PowerApps/scopes/admin/environments/$EnvironmentId/apis/"
+    $adminEndpoint = $Endpoint.Replace('/providers/Microsoft.PowerApps/apis/', $scope)
+    $acl = Invoke-RestMethod "$adminEndpoint/permissions?api-version=2017-06-01" -Headers $Headers -ErrorAction Stop
     if ($null -eq $acl.value -or $acl.nextLink) { throw 'Liste des droits incomplète.' }
     $roles = @($acl.value | Where-Object { $_.properties.principal.id -eq $ObjectId.ToString() })
     if (!$roles.Count) { return 'Absent' }
@@ -30,7 +33,7 @@ function Sync-ConnectionAccess($Plan, [guid]$EnvironmentId, [guid]$ObjectId, $He
         if ($item.properties.environment.name -ne $EnvironmentId.ToString() -or $item.name -ne $id -or
             $item.properties.apiId -ne "/providers/Microsoft.PowerApps/apis/$apiName" -or
             'Connected' -notin $item.properties.statuses.status) { throw "Connexion hors cible ou inactive pour $apiName." }
-        $role = Get-ConnectionAccessState $endpoint $query $Headers $ObjectId
+        $role = Get-ConnectionAccessState $endpoint $EnvironmentId $Headers $ObjectId
         Write-Host "$apiName · $($item.properties.displayName) · $id · $role"
         if ($role -eq 'Absent') { $pending += $endpoint }
     }
@@ -41,11 +44,11 @@ function Sync-ConnectionAccess($Plan, [guid]$EnvironmentId, [guid]$ObjectId, $He
     if (!$Apply) { Write-Host 'Lecture seule. Aucun changement.'; return }
     $body = @{ put=@(@{properties=@{roleName='CanView';principal=@{id=$ObjectId.ToString()}}});delete=@() } | ConvertTo-Json -Depth 8
     foreach ($endpoint in $pending) {
-        if ((Get-ConnectionAccessState $endpoint $query $Headers $ObjectId) -ne 'Absent') { continue }
+        if ((Get-ConnectionAccessState $endpoint $EnvironmentId $Headers $ObjectId) -ne 'Absent') { continue }
         $null = Invoke-RestMethod "$endpoint/modifyPermissions?$query" -Method Post -Headers $Headers -Body $body -ContentType 'application/json' -ErrorAction Stop
         for ($i=0; $i -lt 3; $i++) {
             if ($i) { Start-Sleep -Seconds 2 }
-            $role = Get-ConnectionAccessState $endpoint $query $Headers $ObjectId
+            $role = Get-ConnectionAccessState $endpoint $EnvironmentId $Headers $ObjectId
             if ($role -ne 'Absent') { break }
         }
         if ($role -ne 'CanView') { throw "CanView non confirmé pour $endpoint. Vérifier les droits avant reprise." }

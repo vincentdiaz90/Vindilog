@@ -155,7 +155,7 @@ Pour une simulation locale sur un ZIP déjà vérifié, PowerShell 7.4 et PAC au
 
 ## Accès du principal de déploiement
 
-Le choix 11 se lance localement avec GitHub CLI, PAC et Azure CLI connectés au bon tenant. Le compte local doit pouvoir lire les variables GitHub, l’application Entra et les utilisateurs applicatifs Dataverse, puis consulter et partager ses connexions. Le script lit DATAVERSE_APP_ID dans l’environnement GitHub puis le dépôt, avec le même repli TEST que le workflow Vindilog. Pour toute nouvelle cible, configurer la variable dans son environnement GitHub.
+Le choix 11 se lance localement avec GitHub CLI, PAC et Azure CLI connectés au bon tenant. Le compte local doit pouvoir lire les variables GitHub, l’application Entra et les utilisateurs applicatifs Dataverse, puis lire les permissions via la vue d'administration Power Apps de la cible et partager ses connexions. Si cette vue est inaccessible, le contrôle s'arrête avant attribution. Le script lit DATAVERSE_APP_ID dans l’environnement GitHub puis le dépôt, avec le même repli TEST que le workflow Vindilog. Pour toute nouvelle cible, configurer la variable dans son environnement GitHub.
 
 Après sélection d’un artefact et de la cible, le menu affiche l’application, son ID objet et les connexions actives résolues via le compte local. Vérifier que le compte associé à chaque connexion convient à l’exécution des flux. Les règles locales VINDILOG_CONNECTIONS permettent de lever les ambiguïtés. Le choix 11 ne lit pas le contenu des secrets GitHub. Vérifier la cohérence avec les éventuels paramètres explicites du choix 6.
 
