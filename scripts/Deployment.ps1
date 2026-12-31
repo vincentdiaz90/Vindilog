@@ -1,4 +1,8 @@
-﻿# Fonctions communes au menu et aux tests hors ligne.
+﻿. "$PSScriptRoot/Get-RequiredConnections.ps1"
+. "$PSScriptRoot/Get-AvailableConnections.ps1"
+. "$PSScriptRoot/Resolve-ConnectionReferences.ps1"
+. "$PSScriptRoot/New-DeploymentSettings.ps1"
+# Fonctions communes au menu et aux tests hors ligne.
 function Invoke-GitHub {
     $result = & $gh @args
     if ($LASTEXITCODE) { throw "GitHub CLI a échoué ($($args[0]) $($args[1])). Vérifiez vos droits." }
@@ -153,70 +157,9 @@ function Get-DeploymentTemplate($Artifact) {
         $null = Invoke-GitHub run download $Artifact.Run -R $repo -n $Artifact.Name -D $folder
         $zip = Join-Path $folder "$($Artifact.Solution)_managed.zip"
         & "$PSScriptRoot/Test-SolutionArchive.ps1" -Path $zip -SolutionName $Artifact.Solution
-        $file = Join-Path $folder 'settings.json'
-        $null = Invoke-PowerPlatform solution create-settings --solution-zip $zip --settings-file $file
-        $template = Get-Content -Encoding UTF8 -Raw -LiteralPath $file | ConvertFrom-Json
-        Add-ConnectorMetadata $template $zip
-        $template
+        Get-RequiredConnections $zip
     } finally {
         Remove-Item -LiteralPath $folder -Recurse -Force
-    }
-}
-
-function Add-ConnectorMetadata($Template, $ZipPath) {
-    if ($PSVersionTable.PSEdition -eq 'Desktop') { Add-Type -AssemblyName System.IO.Compression.FileSystem }
-    $zip = [IO.Compression.ZipFile]::OpenRead($ZipPath)
-    try {
-        $options = [Xml.XmlReaderSettings]::new()
-        $options.DtdProcessing = 'Prohibit'
-        $options.XmlResolver = $null
-        $stream = $zip.GetEntry('customizations.xml').Open()
-        try {
-            $reader = [Xml.XmlReader]::Create($stream,$options)
-            try {
-                $xml = [Xml.XmlDocument]::new()
-                $xml.XmlResolver = $null
-                $xml.Load($reader)
-            } finally { $reader.Dispose() }
-        } finally { $stream.Dispose() }
-        foreach ($node in $xml.SelectNodes("//*[local-name()='connectionreference'][customconnectorid]")) {
-            $key = $node.GetAttribute('connectionreferencelogicalname')
-            $refs = @($Template.ConnectionReferences | Where-Object LogicalName -eq $key)
-            $id = [guid]$node.customconnectorid.connectorid
-            if ($id -eq [guid]::Empty -or $refs.Count -ne 1 -or $refs[0].ConnectorId -ne $node.connectorid) {
-                throw "Modèle PAC incompatible avec le connecteur personnalisé $key."
-            }
-            $refs[0] | Add-Member -NotePropertyName CustomConnectorGuid -NotePropertyValue "$id"
-        }
-    } finally { $zip.Dispose() }
-}
-
-function Resolve-TargetConnectors($Settings, $Url) {
-    foreach ($ref in $Settings.ConnectionReferences) {
-        if (!$ref.CustomConnectorGuid) { continue }
-        $id = [guid]$ref.CustomConnectorGuid
-        $query = "<fetch><entity name='connector'><attribute name='connectorinternalid'/><filter><condition attribute='connectorid' operator='eq' value='$id'/></filter></entity></fetch>"
-        $rows = Invoke-PowerPlatform env fetch --environment $Url --xml $query
-        $ids = @(foreach ($line in $rows) {
-            if ($line -match "^\s*(shared_[a-z0-9_.-]+)\s+$id\s*$") { $Matches[1] }
-        })
-        if ($ids.Count -ne 1) { throw "Connecteur personnalisé $id absent ou ambigu dans $Url." }
-        $ref.ConnectorId = "/providers/Microsoft.PowerApps/apis/$($ids[0])"
-        $ref.PSObject.Properties.Remove('CustomConnectorGuid')
-    }
-}
-
-function Get-ConnectorChoices($Lines, $Connector) {
-    $api = ($Connector -split '/')[-1]
-    if (!$api) { throw 'Connecteur sans identifiant.' }
-    foreach ($line in $Lines) {
-        if ($line -match '^\s*(\S+)\s+(.+?)\s+(\S+)\s+(Connected|Connecté|Connectée)\s*$') {
-            $id,$name,$provider = $Matches[1],$Matches[2],$Matches[3]
-            if (($provider -split '/')[-1] -ne $api) { continue }
-            $id = ($id -split '/')[-1]
-            if ($id -notmatch '^[a-z0-9_.-]+$') { continue }
-            [pscustomobject]@{Label="$name ($id)"; Id=$id}
-        }
     }
 }
 
