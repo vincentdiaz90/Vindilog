@@ -1,11 +1,13 @@
 ﻿#requires -Version 5.1
 [CmdletBinding()]
 param(
-    [ValidateSet('Menu','Export','Deploy','Both','History','Inspect','Configure','Promote','Archive','Sources','Preflight')][string]$Action='Menu',
+    [ValidateSet('Menu','Export','Deploy','Both','History','Inspect','Configure','Promote','Archive','Sources','Preflight','Access')][string]$Action='Menu',
     [ValidatePattern('\A[A-Za-z0-9_]+\z')][string]$Solution,
     [string]$Source,
     [string[]]$Targets,
-    [long]$ArtifactId
+    [long]$ArtifactId,
+    [guid]$ApplyAccessTo,
+    [string]$LocalPackage
 )
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot/Deployment.ps1"
@@ -30,10 +32,10 @@ do {
     try {
         $task = $Action
         if ($interactive) {
-            Write-Host "`nPower Platform · $repo · main`n1. Exporter et créer un artefact`n2. Déployer un artefact`n3. Exporter puis choisir l’artefact à déployer`n4. Historique`n5. Diagnostic en lecture seule`n6. Configurer les connexions et variables`n7. Promouvoir un artefact validé`n8. Sauvegarder un artefact sur ce PC`n9. Extraire les sources pour revue Git`n10. Vérifier les paramètres sur GitHub sans importer`n0. Quitter"
+            Write-Host "`nPower Platform · $repo · main`n1. Exporter et créer un artefact`n2. Déployer un artefact`n3. Exporter puis choisir l’artefact à déployer`n4. Historique`n5. Diagnostic en lecture seule`n6. Configurer les connexions et variables`n7. Promouvoir un artefact validé`n8. Sauvegarder un artefact sur ce PC`n9. Extraire les sources pour revue Git`n10. Vérifier les paramètres sur GitHub sans importer`n11. Contrôler ou partager les connexions avec l’identité de déploiement`n0. Quitter"
             $answer = Read-Host 'Choix'
             if ($answer -eq '0') { break }
-            $task = @{'1'='Export';'2'='Deploy';'3'='Both';'4'='History';'5'='Inspect';'6'='Configure';'7'='Promote';'8'='Archive';'9'='Sources';'10'='Preflight'}[$answer]
+            $task = @{'1'='Export';'2'='Deploy';'3'='Both';'4'='History';'5'='Inspect';'6'='Configure';'7'='Promote';'8'='Archive';'9'='Sources';'10'='Preflight';'11'='Access'}[$answer]
             if (!$task) { throw 'Choix invalide.' }
         }
         if ($task -eq 'Preflight' -and !$interactive) {
@@ -64,6 +66,17 @@ do {
             & pac auth create
             if ($LASTEXITCODE) { throw 'Connexion PAC annulée.' }
             $inventory = Invoke-PowerPlatform env list
+        }
+        if ($task -eq 'Access' -and $LocalPackage) {
+            if (!$Solution -or $Targets.Count -ne 1 -or $requestedId -or $ApplyAccessTo) {
+                throw 'Audit ZIP local uniquement avec -Solution et une cible sans ID artefact ni attribution.'
+            }
+            . "$PSScriptRoot/ConnectionAccess.ps1"
+            $dest = @(Get-DeploymentEnvironments $inventory targets $config | Where-Object Alias -eq $Targets[0])
+            if ($dest.Count -ne 1) { throw 'Cible absente ou ambiguë.' }
+            & "$PSScriptRoot/Test-SolutionArchive.ps1" -Path $LocalPackage -SolutionName $Solution
+            Invoke-ConnectionAccess (Get-RequiredConnections $LocalPackage) $dest[0] $Solution (Get-DeploymentClientId $dest[0].Alias)
+            continue
         }
         $reuse = 0
         $ArtifactId = $requestedId
@@ -150,6 +163,17 @@ do {
             continue
         }
         $template = Get-DeploymentTemplate $artifact
+        if ($task -eq 'Access') {
+            . "$PSScriptRoot/ConnectionAccess.ps1"
+            foreach ($destination in $selected) {
+                $clientId = Get-DeploymentClientId $destination.Alias
+                if ($ApplyAccessTo -and ($clientId -ne $ApplyAccessTo -or !$requestedId -or $Targets.Count -ne 1)) {
+                    throw 'Préciser un artefact, une cible unique et son ID application de déploiement.'
+                }
+                Invoke-ConnectionAccess $template $destination $artifact.Solution $clientId -Prompt:$interactive -Apply:([bool]$ApplyAccessTo)
+            }
+            continue
+        }
         Invoke-DeploymentTargets $selected $artifact $template $task
     } catch {
         if (!$interactive) { throw }
