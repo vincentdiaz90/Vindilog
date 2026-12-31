@@ -65,15 +65,25 @@ foreach ($def in $defs) {
 foreach ($ref in $refs) {
     $name = $ref.GetAttribute('connectionreferencelogicalname')
     if ($name -notmatch '\A[a-z0-9_]+\z') { throw 'Nom de référence inattendu.' }
+    $expectedConnector = [string]$ref.connectorid
+    if ($ref.customconnectorid) {
+        $connectorGuid = [guid]$ref.customconnectorid.connectorid
+        if ($connectorGuid -eq [guid]::Empty) { throw "Connecteur personnalisé invalide : $name" }
+        $targetConnector = Read-Target "connectors($connectorGuid)?`$select=connectorinternalid"
+        if ($targetConnector.connectorinternalid -notmatch '\Ashared_[a-z0-9_.-]+\z') {
+            throw "Identifiant de connecteur cible absent ou invalide : $name"
+        }
+        $expectedConnector = "/providers/Microsoft.PowerApps/apis/$($targetConnector.connectorinternalid)"
+    }
     $configured = @($settings.ConnectionReferences | Where-Object LogicalName -eq $name)
-    if ($settings -and ($configured.Count -ne 1 -or !$configured[0].ConnectionId -or $configured[0].ConnectorId -ne $ref.connectorid)) {
+    if ($settings -and ($configured.Count -ne 1 -or !$configured[0].ConnectionId -or $configured[0].ConnectorId -ne $expectedConnector)) {
         throw "Référence incompatible : $name"
     }
     if ($settings -and !$AfterImport) { continue }
     $filter = [uri]::EscapeDataString("connectionreferencelogicalname eq '$name'")
     $r = Read-Target "connectionreferences?`$select=connectionid,connectorid,statecode&`$filter=$filter"
     if ($r.value.Count -ne 1 -or !$r.value[0].connectionid -or $r.value[0].statecode -ne 0 -or
-        $r.value[0].connectorid -ne $ref.connectorid -or
+        $r.value[0].connectorid -ne $expectedConnector -or
         ($settings -and $r.value[0].connectionid -ne $configured[0].ConnectionId)) {
         throw "Association de connexion manquante ou incompatible : $name. Utilisez le choix 6."
     }

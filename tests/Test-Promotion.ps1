@@ -1,4 +1,4 @@
-#requires -Version 7.4
+﻿#requires -Version 7.4
 $ErrorActionPreference='Stop'
 $root="$PSScriptRoot/../scripts"
 $dir=Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid())
@@ -58,6 +58,35 @@ try {
     Assert-Blocked $validate 'sans ressource'
     function Invoke-RestMethod { @{Value='other'} }
     Assert-Blocked $validate 'différente'
+    # Le GUID reste identique alors que le nom interne change selon la cible.
+    . "$root/Deployment.ps1"
+    $cid='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
+    $package="$dir/connector.zip"
+    $zip=[IO.Compression.ZipFile]::Open($package,'Create')
+    $writer=[IO.StreamWriter]::new($zip.CreateEntry('customizations.xml').Open())
+    $writer.Write("<root><connectionreference connectionreferencelogicalname='demo_ref'><connectorid>/providers/Microsoft.PowerApps/apis/shared_dev</connectorid><customconnectorid><connectorid>$cid</connectorid></customconnectorid></connectionreference></root>")
+    $writer.Dispose()
+    $zip.Dispose()
+    $model='{"EnvironmentVariables":[],"ConnectionReferences":[{"LogicalName":"demo_ref","ConnectorId":"/providers/Microsoft.PowerApps/apis/shared_dev","ConnectionId":"conn"}]}' | ConvertFrom-Json
+    Add-ConnectorMetadata $model $package
+    $model | ConvertTo-Json -Depth 5 | Set-Content $file
+    function Invoke-PowerPlatform { "shared_test $cid" }
+    function Invoke-RestMethod {
+        param($Uri)
+        if ($Uri.Contains("/connectors($cid)?")) { return @{connectorinternalid='shared_test'} }
+        if ($Uri.Contains('/connectionreferences?')) {
+            return @{value=@(@{connectionid='conn';connectorid='/providers/Microsoft.PowerApps/apis/shared_test';statecode=0})}
+        }
+        throw 'Lecture Dataverse inattendue'
+    }
+    Assert-Blocked $validate 'incompatible'
+    $copy=$model | ConvertTo-Json -Depth 5 | ConvertFrom-Json
+    Resolve-TargetConnectors $copy 'https://a.crm.dynamics.com'
+    if ($copy.ConnectionReferences[0].CustomConnectorGuid -or $copy.ConnectionReferences[0].ConnectorId -notlike '*/shared_test') {throw 'Modèle cible incorrect'}
+    $copy | ConvertTo-Json -Depth 5 | Set-Content $file
+    & $validate
+    function Invoke-PowerPlatform { "shared_other aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" }
+    Assert-Blocked { Resolve-TargetConnectors $model 'https://a.crm.dynamics.com' } 'absent ou ambigu'
 } finally {
     $env:RUNNER_TEMP=$oldTemp
     $env:PROMOTION_APPROVAL=$old
