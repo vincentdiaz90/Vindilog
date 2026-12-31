@@ -17,6 +17,7 @@ Le menu propose une connexion GitHub si nécessaire. Si la découverte PAC écho
 | 7 | Promouvoir le même artefact vers une cible disposant d’un prédécesseur et d’une autorisation. |
 | 8 | Sauvegarder un artefact GitHub encore disponible, sans connexion PAC. |
 | 9 | Extraire et reconstruire localement les sources non gérées pour une revue Git. |
+| 10 | Contrôler les connexions et les paramètres sur GitHub sans importer ni créer de connexion. |
 | 0 | Quitter. |
 
 Chaque import demande confirmation. Les cibles sont traitées successivement et une erreur est signalée sans annuler les autres. Interrompre le terminal ne stoppe pas un job lancé. Vérifier l’historique avant de relancer. Les anciennes commandes `./scripts/Deploy-Test.ps1` et `./scripts/Deploy-Test.ps1 -Export` restent disponibles pour VincentAiTest.
@@ -27,7 +28,7 @@ Le menu génère un modèle temporaire avec PAC et supprime les fichiers téléc
 
 Saisir les valeurs de destination demandées (saisie masquée). Après confirmation, le menu remplace le JSON complet dans le secret GitHub d’environnement `DEPLOY_<CIBLE>_<SOLUTION>`, par exemple `DEPLOY_TEST_VINCENTAITEST`. Il faut pouvoir lister et, pour la configuration, modifier les secrets de vindilog-test. Un secret existant est réutilisable sans lecture de son contenu. Relancer le choix 6 en cas de changement de schéma ou de connexion.
 
-Le mode required exige ce secret. Le mode native, sur choix explicite, laisse Dataverse gérer les paramètres sans fichier. Le mode auto du workflow utilise le secret si disponible. Un import réussi ne garantit pas que les flux et connecteurs sont opérationnels.
+Le mode required exige ce secret. Le mode native, sur choix explicite, laisse Dataverse gérer les paramètres sans fichier. Le mode auto prend en priorité le secret complet de la solution. Sans ce secret, il découvre les connexions visibles depuis GitHub et conserve les variables cibles ou leurs valeurs par défaut. Un import réussi ne garantit pas que les flux et connecteurs sont opérationnels.
 
 ## Version automatique
 
@@ -113,3 +114,41 @@ Comparer le SHA-256 du conteneur à la propriété `digest` et celui du ZIP Mana
 3. Si la version est installée, corriger les paramètres dans la cible et relancer `verify_only`. Cette vérification ne produit pas de reçu rétroactif. Pour une cible où l’import n’a pas eu lieu, sélectionner le même paquet avec le choix 2 et uniquement les destinations en échec.
 4. En cas de régression, repartir des dernières sources validées et livrer un correctif de version supérieure. Le workflow ne demande aucune opération de suppression par Upgrade. Traiter les suppressions et restaurations de données séparément, avec inventaire des dépendances, sauvegarde vérifiée et autorisation explicite.
 5. Consigner le délai de résolution, les cibles touchées et le test à ajouter avant de rétablir les promotions.
+
+## Préparation des connexions
+
+Lancer le choix 10 ou, depuis un clone déjà connecté à GitHub, utiliser la commande suivante avec un identifiant d’artefact encore valide.
+
+```powershell
+./scripts/Start-Deployment.ps1 -Action Preflight -Solution vdl_ALMLab -Targets test -ArtifactId 18216272051
+```
+
+Le contrôle GitHub `preflight_only` valide l’origine et le contenu du paquet, les prérequis et les paramètres. Il ne vérifie ni la progression de version ni l’approbation de promotion. Il ne lance aucun import et ne produit pas de reçu. Le mode `verify_only` sert à vérifier une version déjà installée. Les deux modes sont exclusifs.
+
+### Résolution automatique
+
+- Le menu utilise le profil PAC local. Le job utilise la fédération de l’identité de déploiement. Une connexion visible sur le PC peut être invisible sur le runner. Vérifier le partage et les autorisations du connecteur.
+- Sans secret complet de solution, chaque référence reçoit l’unique connexion active visible pour son connecteur. Plusieurs références peuvent utiliser la même connexion. Si elles doivent utiliser des comptes différents, définir une règle pour chacune avant la première livraison.
+- Dans chaque environnement GitHub `vindilog-<alias>`, le secret facultatif `VINDILOG_CONNECTIONS` contient les règles JSON ci-dessous. En local, la variable de processus du même nom joue ce rôle. Les clés désignent le dernier segment du connecteur cible ou le couple nom unique de solution et nom logique de référence.
+- Une règle spécifique prime sur la règle commune. Une règle désignant un compte absent ou déconnecté bloque la résolution. Aucun remplacement automatique dans ce cas. Le mode interactif du choix 6 permet de départager les connexions et de préparer un secret complet. Les secrets GitHub existants ne sont jamais lus par le PC.
+
+```json
+{
+  "shared_commondataserviceforapps": "id-connexion-metier",
+  "MaSolution.vdl_referencecomptable": "id-connexion-comptabilite"
+}
+```
+
+Dans GitHub, sans secret complet, le JSON temporaire ne fournit que les associations. Les variables obligatoires sans valeur cible ni défaut bloquent le contrôle. Les valeurs facultatives ne sont pas copiées depuis DEV. Le mode `required` exige un secret complet et `native` utilise les associations déjà présentes dans Dataverse. Un secret complet reste prioritaire en mode auto et doit être mis à jour si le schéma évolue. Sa validation porte sur la structure et les identifiants de connecteur. L’import reste le contrôle des droits effectifs.
+
+### Connexions manquantes et reprise
+
+Le rapport regroupe les références manquantes et ambiguës. Autoriser les connexions OAuth dans Power Apps, vérifier les partages, puis relancer avec le même identifiant GitHub. Le menu peut ouvrir Power Apps et actualiser l’ensemble en une seule fois. Le runner ne pose aucune question.
+
+La création automatique est limitée à Microsoft Dataverse avec `pac connection create`. Elle est désactivée par défaut et exclue des contrôles seuls. Pour l’autoriser lors d’un véritable déploiement en mode auto sans secret de solution, activer `provision_dataverse` et définir le secret d’environnement `VINDILOG_DATAVERSE_RUNTIME` contenant les propriétés JSON `url`, `tenantId`, `applicationId` et `clientSecret`. Employer une identité métier dédiée et un runner isolé, car PAC reçoit le secret comme argument de processus. Ne jamais utiliser les identités d’export ou de déploiement pour les flux. Vérifier l’absence de connexion existante non partagée avant d’activer cette option. Le script effectue une seule tentative, puis relit les connexions. La création peut persister même si l’import est ensuite bloqué. Aucun autre connecteur n’est créé automatiquement.
+
+Pour une simulation locale sur un ZIP déjà vérifié, PowerShell 7.4 et PAC authentifié suffisent pour la partie connexions. Le script suivant ne crée aucun fichier sans `-OutputFile` et ne vérifie pas les valeurs Dataverse à lui seul.
+
+```powershell
+./scripts/Test-DeploymentReadiness.ps1 -Path ./MaSolution_managed.zip -Solution MaSolution -Target test -ArtifactId 0
+```
