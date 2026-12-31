@@ -4,7 +4,7 @@ Depuis la racine du clone GitHub, ouvrir Windows PowerShell 5.1 ou PowerShell 7 
 
 ## Premier lancement
 
-Le menu propose une connexion GitHub si nécessaire. Si la découverte PAC échoue, il propose une authentification Microsoft. Le profil PAC local sert à l'inventaire. Sur GitHub, les jobs utilisent leur propre identité fédérée Entra et l’environnement GitHub `vindilog-<alias>` (`vindilog-test` pour DEV et TEST). Une autorisation accordée au développeur ne confère aucun droit supplémentaire au job.
+Le menu propose une connexion GitHub si nécessaire. Si la découverte PAC échoue, il propose une authentification Microsoft. Le profil PAC local sert à l'inventaire. Sur GitHub, les jobs utilisent leur propre identité fédérée Entra et l’environnement GitHub `vindilog-<alias>` (`vindilog-dev` pour les exports et `vindilog-test` pour les imports TEST). Une autorisation accordée au développeur ne confère aucun droit supplémentaire au job.
 
 | Choix | Comportement |
 |---|---|
@@ -63,7 +63,9 @@ La CI compile les tests sans signature. Pour une livraison signée, fournir la c
 
 ### Séparer la fédération DEV
 
-Par défaut, les jobs utilisent encore la fédération historique vindilog-test. Pour activer la séparation, créer une application Entra dédiée et une relation fédérée GitHub pour `repo:vincentdiaz90/Vindilog:environment:vindilog-dev`. Accorder les droits d’export sur DEV et la lecture des versions sur les destinations. Définir DATAVERSE_APP_ID et DATAVERSE_TENANT_ID dans vindilog-dev. Configurer séparément l’identité TEST dans vindilog-test. Définir ensuite la variable de dépôt `VINDILOG_SEPARATE_DEV=true`. Exécuter le diagnostic OIDC puis un export preview. Vérifier les droits effectifs avant de retirer les anciens droits DEV du compte TEST.
+Le workflow d’export et le diagnostic de la source utilisent exclusivement l’environnement GitHub protégé `vindilog-dev`. Ses variables `DATAVERSE_APP_ID` et `DATAVERSE_TENANT_ID` pointent vers l’application monolocataire `Vindilog-ALM-Export`. Reprendre le sujet OIDC exact du dépôt avec le suffixe `environment:vindilog-dev`. Conserver les identifiants numériques du propriétaire et du dépôt quand ils figurent dans le sujet. Utiliser l’émetteur GitHub et l’audience `api://AzureADTokenExchange`. Aucun secret client n’est requis.
+
+L’exportateur utilise le rôle System Customizer dans DEV et le rôle Vindilog - Lecture versions dans TEST. Ce dernier doit contenir uniquement `prvReadSolution`. Vérifier les privilèges après création car Dataverse peut ajouter des droits par défaut. Le déploiement dans TEST reste associé à `Vindilog-ALM-Deploy` via `vindilog-test`. En cas de changement d’identité, vérifier le diagnostic OIDC, un export en mode `compare_only` et un contrôle `verify_only` sur une version déjà installée avant de retirer les anciens droits.
 
 Après import, les flux cloud de catégorie 5 doivent retrouver leur état exporté. Le contrôle exige une ressource pour chaque flux actif. Un écart bloque le reçu et demande une vérification manuelle des connexions. Aucun flux métier n’est déclenché par ce contrôle.
 

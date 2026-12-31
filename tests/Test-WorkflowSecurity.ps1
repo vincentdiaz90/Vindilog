@@ -36,6 +36,15 @@ try { Test-ActionReference '  - uses: actions/checkout@v4' } catch { $refused = 
 if (!$refused) { throw 'Le contrôle doit refuser une référence mobile.' }
 foreach ($file in Get-ChildItem "$root/.github/workflows" -File | Where-Object Extension -in '.yml','.yaml') {
     $yaml = Get-Content $file.FullName -Raw
+    if ($file.Name -in 'export-vindilog.yml','test-dataverse-oidc.yml') {
+        $job = if ($file.Name -eq 'test-dataverse-oidc.yml') { ($yaml -split '(?m)^  test-source:',2)[1] } else { $yaml }
+        if ($job -notmatch '(?m)^    environment: vindilog-dev\s*$' -or
+            $job -match 'vindilog-test|VINDILOG_SEPARATE_DEV' -or
+            $job -notmatch 'vars\.DATAVERSE_APP_ID' -or
+            $job -match '(?m)^\s+(?:app|client)-id:\s+(?!\$\{\{ vars\.DATAVERSE_APP_ID \}\}\s*$)') {
+            throw "La source doit utiliser exclusivement la fédération vindilog-dev dans $file."
+        }
+    }
     foreach ($line in ($yaml -split '\r?\n')) { Test-ActionReference $line }
     if ($file.Name -eq 'ci.yml' -and $yaml -match 'id-token:|secrets\.|secrets\[|pull_request_target:') {
         throw 'La CI doit rester sans secret et sans OIDC.'
