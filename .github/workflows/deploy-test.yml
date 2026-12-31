@@ -51,7 +51,7 @@ jobs:
     outputs:
       environment: ${{ steps.route.outputs.environment }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - id: route
@@ -75,7 +75,7 @@ jobs:
       TENANT_ID: ${{ vars.DATAVERSE_TENANT_ID || (inputs.target == 'test' && '36182359-7f4f-4a8d-91fb-4d3362c04c77') || '' }}
 
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -115,11 +115,11 @@ jobs:
         run: ./scripts/Test-Promotion.ps1 -Target $env:TARGET -ArtifactId $env:ARTIFACT_ID -Solution '${{ steps.config.outputs.solution }}' -Sha '${{ steps.artifact.outputs.sha }}' -Version '${{ steps.artifact.outputs.version }}'
 
       - name: Installer Power Platform CLI
-        uses: microsoft/powerplatform-actions/actions-install@d91d4b677db8335c09ca2d3846898a7332a0ab30 # v1
+        uses: microsoft/powerplatform-actions/actions-install@0e44beb5424af932af47250a2568eba4c259e3d8 # v1.10.0
         with:
           add-tools-to-path: true
 
-      - uses: azure/login@514eba5804f0f7e4d1ff10eb33856fe14bc5f3f2 # v2
+      - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
         with:
           client-id: ${{ env.APP_ID }}
           tenant-id: ${{ env.TENANT_ID }}
@@ -177,7 +177,7 @@ jobs:
 
       - name: Importer la solution
         if: ${{ !inputs.verify_only && !inputs.preflight_only }}
-        uses: microsoft/powerplatform-actions/import-solution@d91d4b677db8335c09ca2d3846898a7332a0ab30 # v1
+        uses: microsoft/powerplatform-actions/import-solution@0e44beb5424af932af47250a2568eba4c259e3d8 # v1.10.0
         with:
           environment-url: ${{ steps.config.outputs.url }}
           app-id: ${{ env.APP_ID }}
@@ -218,7 +218,7 @@ jobs:
 
       - name: Publier la preuve de déploiement
         if: ${{ !inputs.verify_only && !inputs.preflight_only }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: receipt-${{ inputs.target }}-${{ inputs.artifact_id }}-${{ github.run_id }}
           path: receipt.json
