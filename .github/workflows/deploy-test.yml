@@ -4,6 +4,14 @@ run-name: "${{ inputs.solution }} → ${{ inputs.target }} · #${{ inputs.artifa
 'on':
   workflow_dispatch:
     inputs:
+      preflight_only:
+        type: boolean
+        description: Valider le paquet et les paramètres sans import ni création de connexion
+        default: false
+      provision_dataverse:
+        type: boolean
+        description: Autoriser la création Dataverse si configurée et nécessaire
+        default: false
       verify_only:
         type: boolean
         description: Vérifier la version déjà installée sans importer
@@ -52,6 +60,7 @@ jobs:
           TARGET: ${{ inputs.target }}
           SOLUTION: ${{ inputs.solution }}
         run: |
+          if ('${{ inputs.preflight_only }}' -eq 'true' -and '${{ inputs.verify_only }}' -eq 'true') { throw 'Modes incompatibles.' }
           ./scripts/Select-Environment.ps1 targets $env:TARGET $env:SOLUTION
           "environment=vindilog-$env:TARGET" >> $env:GITHUB_OUTPUT
 
@@ -96,7 +105,7 @@ jobs:
           ./scripts/Receive-Release.ps1 -ArtifactId $env:ARTIFACT_ID -Solution '${{ steps.config.outputs.solution }}' -Target $env:TARGET -TargetUrl '${{ steps.config.outputs.url }}'
 
       - name: Vérifier le parcours de promotion
-        if: ${{ inputs.verify_only == false }}
+        if: ${{ !inputs.verify_only && !inputs.preflight_only }}
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -127,16 +136,20 @@ jobs:
         run: exit 1
 
       - name: Verifier la version avant import
-        if: ${{ inputs.verify_only == false }}
+        if: ${{ !inputs.verify_only && !inputs.preflight_only }}
         shell: pwsh
         run: ./scripts/Test-InstalledSolution.ps1 -Url '${{ steps.config.outputs.url }}' -Solution '${{ steps.config.outputs.solution }}' -Version '${{ steps.package.outputs.version }}' -BeforeImport
 
       - name: Preparer les connexions et variables
-        if: ${{ inputs.verify_only == false }}
+        if: ${{ !inputs.verify_only }}
         id: settings
         shell: pwsh
         env:
           MODE: ${{ inputs.settings_mode }}
+          TARGET: ${{ inputs.target }}
+          ARTIFACT_ID: ${{ inputs.artifact_id }}
+          VINDILOG_CONNECTIONS: ${{ secrets.VINDILOG_CONNECTIONS }}
+          VINDILOG_DATAVERSE_RUNTIME: ${{ inputs.provision_dataverse && !inputs.preflight_only && secrets.VINDILOG_DATAVERSE_RUNTIME || '' }}
           SETTINGS: ${{ secrets[format('DEPLOY_{0}_{1}', inputs.target, inputs.solution)] }}
         run: |
           if ($env:MODE -notin 'auto','native','required') { throw 'Mode inconnu.' }
@@ -149,15 +162,21 @@ jobs:
             }
             $env:SETTINGS | Set-Content -LiteralPath "$env:RUNNER_TEMP/vindilog-deployment.json" -Encoding utf8
             'enabled=true' >> $env:GITHUB_OUTPUT
+          } elseif ($env:MODE -eq 'auto') {
+            ./scripts/Test-DeploymentReadiness.ps1 -GitHubAuth `
+              -Path 'artifacts/${{ steps.config.outputs.solution }}_managed.zip' `
+              -Solution '${{ steps.config.outputs.solution }}' -Target $env:TARGET -ArtifactId $env:ARTIFACT_ID `
+              -OutputFile "$env:RUNNER_TEMP/vindilog-deployment.json" `
+              -ProvisionDataverse:('${{ inputs.provision_dataverse && !inputs.preflight_only }}' -eq 'true')
           }
 
       - name: Vérifier les paramètres avant import
-        if: ${{ inputs.verify_only == false }}
+        if: ${{ !inputs.verify_only }}
         shell: pwsh
-        run: ./scripts/Test-DeploymentSettings.ps1 -Path 'artifacts/${{ steps.config.outputs.solution }}_managed.zip' -Url '${{ steps.config.outputs.url }}' -SettingsFile "$env:RUNNER_TEMP/vindilog-deployment.json"
+        run: ./scripts/Test-DeploymentSettings.ps1 -Path 'artifacts/${{ steps.config.outputs.solution }}_managed.zip' -Url '${{ steps.config.outputs.url }}' -SettingsFile "$env:RUNNER_TEMP/vindilog-deployment.json" -KeepTargetVariables:('${{ steps.settings.outputs.preserve }}' -eq 'true')
 
       - name: Importer la solution
-        if: ${{ inputs.verify_only == false }}
+        if: ${{ !inputs.verify_only && !inputs.preflight_only }}
         uses: microsoft/powerplatform-actions/import-solution@d91d4b677db8335c09ca2d3846898a7332a0ab30 # v1
         with:
           environment-url: ${{ steps.config.outputs.url }}
@@ -168,12 +187,14 @@ jobs:
           deployment-settings-file: ${{ steps.settings.outputs.enabled && format('{0}/vindilog-deployment.json', runner.temp) || '' }}
 
       - name: Confirmer la version Managed dans Dataverse
+        if: ${{ !inputs.preflight_only }}
         shell: pwsh
         run: ./scripts/Test-InstalledSolution.ps1 -Url '${{ steps.config.outputs.url }}' -Solution '${{ steps.config.outputs.solution }}' -Version '${{ steps.package.outputs.version }}'
 
       - name: Contrôler les variables et associations effectives
+        if: ${{ !inputs.preflight_only }}
         shell: pwsh
-        run: ./scripts/Test-DeploymentSettings.ps1 -Path 'artifacts/${{ steps.config.outputs.solution }}_managed.zip' -Url '${{ steps.config.outputs.url }}' -SettingsFile "$env:RUNNER_TEMP/vindilog-deployment.json" -AfterImport
+        run: ./scripts/Test-DeploymentSettings.ps1 -Path 'artifacts/${{ steps.config.outputs.solution }}_managed.zip' -Url '${{ steps.config.outputs.url }}' -SettingsFile "$env:RUNNER_TEMP/vindilog-deployment.json" -KeepTargetVariables:('${{ steps.settings.outputs.preserve }}' -eq 'true') -AfterImport
 
       - name: Retirer le fichier de parametres temporaire
         if: always()
@@ -182,7 +203,7 @@ jobs:
           if (Test-Path -LiteralPath "$env:RUNNER_TEMP/vindilog-deployment.json") { Remove-Item -LiteralPath "$env:RUNNER_TEMP/vindilog-deployment.json" -Force }
 
       - name: Enregistrer la preuve technique
-        if: ${{ inputs.verify_only == false }}
+        if: ${{ !inputs.verify_only && !inputs.preflight_only }}
         shell: pwsh
         env:
           TARGET: ${{ inputs.target }}
@@ -196,7 +217,7 @@ jobs:
           } | ConvertTo-Json | Set-Content receipt.json
 
       - name: Publier la preuve de déploiement
-        if: ${{ inputs.verify_only == false }}
+        if: ${{ !inputs.verify_only && !inputs.preflight_only }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: receipt-${{ inputs.target }}-${{ inputs.artifact_id }}-${{ github.run_id }}
