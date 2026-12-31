@@ -40,3 +40,20 @@ function Get-AvailableConnections($Target, $References) {
     }
     $inventory
 }
+
+# Accès facultatif, avec un compte métier distinct de celui de livraison.
+function New-DataverseRuntimeConnection($Target, [string]$ConfigJson) {
+    try { $cfg = $ConfigJson | ConvertFrom-Json -ErrorAction Stop }
+    catch { throw 'Configuration de création Dataverse invalide.' }
+    if (!$cfg.clientSecret -or $cfg.clientSecret -isnot [string] -or $cfg.url -ne $Target.Url -or
+        !$cfg.applicationId -or !$cfg.tenantId -or $cfg.applicationId -eq $env:APP_ID -or
+        $cfg.tenantId -ne $env:TENANT_ID -or $cfg.applicationId -eq [guid]::Empty.ToString()) {
+        throw 'Vérifier la cible, le tenant et le compte métier dédié à Dataverse.'
+    }
+    $app = [guid]$cfg.applicationId
+    $tenant = [guid]$cfg.tenantId
+    if ($app -eq [guid]::Empty -or $app -eq [guid]$env:APP_ID) { throw 'Identité métier invalide.' }
+    try {
+        $null = Invoke-PowerPlatform connection create --environment $Target.Url --tenant-id "$tenant" --application-id "$app" --name "Dataverse-$($Target.Alias)-$app" --client-secret $cfg.clientSecret 2>$null
+    } catch { throw 'Création Dataverse non confirmée. Contrôler les connexions avant de réessayer.' }
+}

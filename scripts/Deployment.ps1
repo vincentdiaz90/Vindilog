@@ -165,43 +165,35 @@ function Get-DeploymentTemplate($Artifact) {
 
 function Set-DeploymentParameters($Target, $Artifact, $Template, [switch]$Inspect, [switch]$Configure) {
     $settings = $Template | ConvertTo-Json -Depth 20 | ConvertFrom-Json
-    Resolve-TargetConnectors $settings $Target.Url
-    $refs = @($settings.ConnectionReferences | Where-Object LogicalName)
     $vars = @($settings.EnvironmentVariables | Where-Object SchemaName)
-    Write-Host "$($Target.Label) : $($refs.Count) références, $($vars.Count) variables."
-    if (!$refs.Count -and !$vars.Count) { return 'auto' }
+    if (!$settings.ConnectionReferences.Count -and !$vars.Count) { return 'auto' }
     $secret = "DEPLOY_$($Target.Alias)_$($Artifact.Solution)".ToUpperInvariant()
     $names = @(Invoke-GitHub secret list -R $repo --env "vindilog-$($Target.Alias)" --json name --jq '.[].name')
     $exists = $secret -in $names
     Write-Host "Secret d’environnement $secret présent : $exists"
-    if ($exists -and !$Inspect -and !$Configure -and (Read-Host 'Réutiliser ces paramètres sans les modifier ? (O/N)') -eq 'O') { return 'required' }
-    $lines = if ($refs.Count) { Invoke-PowerPlatform connection list --environment $Target.Url }
-    foreach ($ref in $refs) {
-        $count = @(Get-ConnectorChoices $lines $ref.ConnectorId).Count
-        Write-Host "$($ref.LogicalName) : $count connexion(s) compatible(s) visible(s)"
-    }
     foreach ($v in $vars) { Write-Host "Variable : $($v.SchemaName)" }
-    if ($Inspect) { return 'inspect' }
-    if ($Configure) { $mode = 'C' } else { $mode = Read-Host 'Configurer les paramètres (C), laisser Dataverse gérer les valeurs sans fichier (D), annuler (0)' }
-    if ($mode -eq 'D') { return 'native' }
-    if ($mode -ne 'C') { throw 'Configuration annulée.' }
-    foreach ($ref in $refs) {
-        $choices = @(Get-ConnectorChoices $lines $ref.ConnectorId)
-        while (!$choices.Count) {
-            $link = "https://make.powerapps.com/environments/$($Target.Id)/connections"
-            Write-Host "Autorisez $($ref.ConnectorId) pour $($ref.LogicalName) sur $link"
-            $action = Read-Host 'Ouvrir la page (O), actualiser (A), annuler (0)'
-            if ($action -eq 'O') {
-                Start-Process $link
-                $null = Read-Host 'Après autorisation, appuyez sur Entrée'
-            } elseif ($action -ne "A") { throw "Connexion manquante." }
-            $lines = Invoke-PowerPlatform connection list --environment $Target.Url
-            $choices = @(Get-ConnectorChoices $lines $ref.ConnectorId)
-        }
-        $selected = if ($choices.Count -eq 1) { $choices[0] } else { Select-DeploymentItem $choices $ref.LogicalName }
-        Write-Host "$($ref.LogicalName) → $($selected.Label)"
-        $ref | Add-Member -NotePropertyName ConnectionId -NotePropertyValue $selected.Id -Force
+    $rules = Get-ConnectionRules $env:VINDILOG_CONNECTIONS
+    if (!$Configure) {
+        $plan = Resolve-ConnectionReferences $Template $Target $Artifact.Solution $rules
+        Show-ConnectionPlan $plan $Target $Artifact.Id
+        if ($Inspect) { return 'inspect' }
+        if ($exists -and (Read-Host 'Réutiliser les paramètres protégés ? (O/N)') -eq 'O') { return 'required' }
+        $mode = Read-Host 'Résolution GitHub automatique (Entrée/A), configurer (C), mode natif (D), annuler (0)'
+        if ($mode -in '','A') { return 'auto' }
+        if ($mode -eq 'D') { return 'native' }
+        if ($mode -ne 'C') { throw 'Configuration annulée.' }
     }
+    do {
+        $plan = Resolve-ConnectionReferences $Template $Target $Artifact.Solution $rules -Interactive
+        Show-ConnectionPlan $plan $Target $Artifact.Id
+        if ($plan.Ready) { break }
+        $action = Read-Host 'Ouvrir les connexions (O), tout actualiser (A), annuler (0)'
+        if ($action -eq 'O') {
+            Start-Process "https://make.powerapps.com/environments/$($Target.Id)/connections"
+            $null = Read-Host 'Après autorisation, appuyez sur Entrée'
+        } elseif ($action -ne 'A') { throw 'Configuration annulée.' }
+    } while ($true)
+    $settings = New-DeploymentSettings $plan $vars
     foreach ($v in $vars) {
         $v | Add-Member -NotePropertyName Value -NotePropertyValue ([Net.NetworkCredential]::new("", (Read-Host "Valeur cible de $($v.SchemaName)" -AsSecureString)).Password) -Force
         if ([string]::IsNullOrEmpty($v.Value)) { throw 'Valeur vide, configuration annulée.' }

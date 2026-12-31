@@ -3,7 +3,8 @@ param(
     [Parameter(Mandatory)][string]$Path,
     [Parameter(Mandatory)][ValidatePattern('\Ahttps://[a-z0-9-]+\.crm\d*\.dynamics\.com\z')][string]$Url,
     [string]$SettingsFile,
-    [switch]$AfterImport
+    [switch]$AfterImport,
+    [switch]$KeepTargetVariables
 )
 $ErrorActionPreference = 'Stop'
 function Read-PackageXml($Entry) {
@@ -34,8 +35,9 @@ try {
 } finally { $zip.Dispose() }
 if ($SettingsFile -and (Test-Path -LiteralPath $SettingsFile)) {
     $settings = Get-Content -LiteralPath $SettingsFile -Raw | ConvertFrom-Json
+    $expectedCount = if ($KeepTargetVariables) { 0 } else { $defs.Count }
     if ($settings.EnvironmentVariables -isnot [array] -or $settings.ConnectionReferences -isnot [array] -or
-        $settings.EnvironmentVariables.Count -ne $defs.Count -or $settings.ConnectionReferences.Count -ne $refs.Count) {
+        $settings.EnvironmentVariables.Count -ne $expectedCount -or $settings.ConnectionReferences.Count -ne $refs.Count) {
         throw 'Le fichier de paramètres ne correspond pas au paquet.'
     }
 } else { $settings = $null }
@@ -49,14 +51,15 @@ function Read-Target([string]$Query) {
         Invoke-RestMethod -Uri "$Url/api/data/v9.2/$Query" -Headers @{Authorization="Bearer $token"} -MaximumRedirection 0 -TimeoutSec 45
     } catch { throw 'Lecture des paramètres Dataverse impossible.' }
 }
+$checkValues = $settings -and !$KeepTargetVariables
 foreach ($def in $defs) {
     $name = $def.GetAttribute('schemaname')
     if ($name -notmatch '\A[a-z0-9_]+\z') { throw 'Nom de variable inattendu.' }
     $configured = @($settings.EnvironmentVariables | Where-Object SchemaName -eq $name)
-    if ($settings -and ($configured.Count -ne 1 -or [string]::IsNullOrWhiteSpace($configured[0].Value))) { throw "Paramètre absent ou vide : $name" }
-    if (!$AfterImport -and ($settings -or $def.isrequired -ne '1' -or $def.defaultvalue)) { continue }
+    if ($checkValues -and ($configured.Count -ne 1 -or [string]::IsNullOrWhiteSpace($configured[0].Value))) { throw "Paramètre absent ou vide : $name" }
+    if (!$AfterImport -and ($checkValues -or $def.isrequired -ne '1' -or $def.defaultvalue)) { continue }
     $result = Read-Target "RetrieveEnvironmentVariableValue(DefinitionSchemaName='$name')"
-    if ($settings -and [string]$result.Value -cne [string]$configured[0].Value) { throw "Valeur effective différente : $name" }
+    if ($checkValues -and [string]$result.Value -cne [string]$configured[0].Value) { throw "Valeur effective différente : $name" }
     if ([string]::IsNullOrWhiteSpace($result.Value)) {
         if ($def.isrequired -eq '1') { throw "Variable obligatoire vide : $name" }
         Write-Warning "Variable facultative vide : $name"
