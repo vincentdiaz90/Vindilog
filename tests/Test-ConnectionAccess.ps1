@@ -8,6 +8,9 @@ $plan=@{Bindings=@($binding,$binding)}
 $state=@{Writes=0;Role='';Target=$environment.ToString()}
 function Invoke-RestMethod($Uri,$Headers,$Method,$Body,$ContentType,$ErrorAction) {
     if ($Uri -like '*/permissions[?]*') {
+        if ($Uri -ne "https://api.powerapps.com/providers/Microsoft.PowerApps/scopes/admin/environments/$environment/apis/shared_demo/connections/demo-id/permissions?api-version=2017-06-01") {
+            throw 'La vue propriétaire masque les droits du principal'
+        }
         $entries=@()
         if ($state.Role) { $entries+=@{properties=@{principal=@{id=$principal.ToString()};roleName=$state.Role}} }
         return @{value=$entries}
