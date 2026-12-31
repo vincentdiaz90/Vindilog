@@ -57,6 +57,7 @@ function Invoke-ConnectionAccess($Template, $Destination, $SolutionName, [guid]$
     if ($env:GITHUB_ACTIONS) { throw 'Exécution locale uniquement.' }
     $url = & "$PSScriptRoot/Select-Environment.ps1" targets $Destination.Alias $SolutionName
     if ($url -ne $Destination.Url) { throw 'Destination incohérente.' }
+    if (!$Template.ConnectionReferences.Count) { Write-Host 'Aucune référence de connexion.'; return }
     $rules = Get-ConnectionRules $env:VINDILOG_CONNECTIONS
     $plan = Resolve-ConnectionReferences $Template $Destination $SolutionName $rules
     foreach ($issue in $plan.Issues) { Write-Warning $issue }

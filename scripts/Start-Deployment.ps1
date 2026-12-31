@@ -6,7 +6,8 @@ param(
     [string]$Source,
     [string[]]$Targets,
     [long]$ArtifactId,
-    [guid]$ApplyAccessTo
+    [guid]$ApplyAccessTo,
+    [string]$LocalPackage
 )
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot/Deployment.ps1"
@@ -65,6 +66,17 @@ do {
             & pac auth create
             if ($LASTEXITCODE) { throw 'Connexion PAC annulée.' }
             $inventory = Invoke-PowerPlatform env list
+        }
+        if ($task -eq 'Access' -and $LocalPackage) {
+            if (!$Solution -or $Targets.Count -ne 1 -or $requestedId -or $ApplyAccessTo) {
+                throw 'Audit ZIP local uniquement avec -Solution et une cible sans ID artefact ni attribution.'
+            }
+            . "$PSScriptRoot/ConnectionAccess.ps1"
+            $dest = @(Get-DeploymentEnvironments $inventory targets $config | Where-Object Alias -eq $Targets[0])
+            if ($dest.Count -ne 1) { throw 'Cible absente ou ambiguë.' }
+            & "$PSScriptRoot/Test-SolutionArchive.ps1" -Path $LocalPackage -SolutionName $Solution
+            Invoke-ConnectionAccess (Get-RequiredConnections $LocalPackage) $dest[0] $Solution (Get-DeploymentClientId $dest[0].Alias)
+            continue
         }
         $reuse = 0
         $ArtifactId = $requestedId

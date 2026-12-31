@@ -29,7 +29,9 @@ jobs:
         run: ./tests/Test-Promotion.ps1
       - name: Résolution des connexions
         shell: pwsh
-        run: ./tests/Test-Readiness.ps1
+        run: |
+          ./tests/Test-Readiness.ps1
+          ./tests/Test-ConnectionAccess.ps1
       - name: JavaScript des formulaires
         run: node tests/initialisation-produit.test.js
 
@@ -45,6 +47,7 @@ jobs:
         run: |
           ./tests/Test-Menu51.ps1
           ./tests/Test-Readiness.ps1
+          ./tests/Test-ConnectionAccess.ps1
       - name: Compiler les plugins et tester les calculs Dataverse
         shell: pwsh
         run: |

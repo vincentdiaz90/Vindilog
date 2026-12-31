@@ -152,3 +152,20 @@ Pour une simulation locale sur un ZIP déjà vérifié, PowerShell 7.4 et PAC au
 ```powershell
 ./scripts/Test-DeploymentReadiness.ps1 -Path ./MaSolution_managed.zip -Solution MaSolution -Target test -ArtifactId 0
 ```
+
+## Accès du principal de déploiement
+
+Le choix 11 se lance localement avec GitHub CLI, PAC et Azure CLI connectés au bon tenant. Le compte local doit pouvoir lire les variables GitHub, l’application Entra et les utilisateurs applicatifs Dataverse, puis consulter et partager ses connexions. Le script lit DATAVERSE_APP_ID dans l’environnement GitHub puis le dépôt, avec le même repli TEST que le workflow Vindilog. Pour toute nouvelle cible, configurer la variable dans son environnement GitHub.
+
+Après sélection d’un artefact et de la cible, le menu affiche l’application, son ID objet et les connexions actives résolues via le compte local. Vérifier que le compte associé à chaque connexion convient à l’exécution des flux. Les règles locales VINDILOG_CONNECTIONS permettent de lever les ambiguïtés. Le choix 11 ne lit pas le contenu des secrets GitHub. Vérifier la cohérence avec les éventuels paramètres explicites du choix 6.
+
+- Par défaut, la commande suivante audite les droits directs. Le menu interactif propose une confirmation groupée par cible.
+
+```powershell
+.\scripts\Start-Deployment.ps1 -Action Access -Targets test -Solution VincentAiTest -ArtifactId 17900656691
+```
+
+- Remplacer le paramètre ArtifactId par `-LocalPackage 'C:\archives\VincentAiTest_managed.zip'` pour auditer un ZIP privé sans le publier. Ce mode reste en lecture seule.
+- Pour automatiser le partage après revue, ajouter `-ApplyAccessTo <ID-application-Entra>` à la commande avec artefact et cible unique. Exécuter sur le poste du propriétaire, jamais dans un runner public. Cette opération autorise le principal à utiliser les connexions résolues avec les droits du compte connecté. Elle ne partage aucune connexion absente ou ambiguë. Le script ajoute uniquement CanView, relit les droits et conserve les attributions existantes. Aucun consentement OAuth ni nouveau rôle administrateur.
+- En cas d’échec partiel, les droits déjà accordés restent actifs. Vérifier les connexions signalées, reprendre le même artefact et contrôler avec le choix 10. Si le service refuse le partage, contrôler la page Connexions de Power Automate et les restrictions du connecteur. Une attribution directe ne prouve ni la visibilité PAC ni le fonctionnement du flux.
+- Pour retirer l’accès, le propriétaire peut ouvrir la connexion dans Power Automate, sélectionner Partager et retirer uniquement le principal ajouté. Le client appelle l’API Power Apps de gestion des permissions, dont le contrat peut évoluer. [Partage OAuth avec un principal de service](https://learn.microsoft.com/fr-fr/power-apps/maker/data-platform/create-connection-reference).
